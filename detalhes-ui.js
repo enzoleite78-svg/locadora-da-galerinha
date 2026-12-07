@@ -1,0 +1,201 @@
+// Janela de detalhes do jogo (trailer, franquia, DLCs, imagens, sobre)
+(function(){
+const css=`
+#modal{position:fixed;inset:0;z-index:100;background:rgba(6,8,11,.78);backdrop-filter:blur(6px);overflow:auto;padding:36px 16px;animation:fade .15s ease}
+#modal[hidden]{display:none}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.mbox{max-width:1000px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:20px;overflow:hidden;position:relative;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.mhero{position:relative;padding:28px;display:grid;grid-template-columns:170px 1fr;gap:26px;background-size:cover;background-position:center 30%}
+.mhero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(21,26,33,.72),rgba(21,26,33,.97) 75%)}
+.mhero::after{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:var(--c)}
+.mhero>*{position:relative}
+.mcover{width:170px;aspect-ratio:2/3;object-fit:cover;border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.6)}
+.mcat{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent);border-radius:999px;padding:3px 11px;margin-bottom:10px}
+.mcat::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
+.mhero h2{font-size:30px;line-height:1.12;margin:0 0 12px;letter-spacing:-.015em}
+.mhero .lead{font-size:15.5px;color:var(--soft);margin:14px 0 0;max-width:680px}
+.mclose{position:absolute;top:14px;right:14px;z-index:3;background:rgba(0,0,0,.45);border:0;color:#fff;border-radius:50%;width:36px;height:36px;font-size:17px;cursor:pointer}
+.mclose:hover{background:rgba(0,0,0,.7)}
+.mactions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.mbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:999px;padding:6px 13px;font-size:13px;cursor:pointer;text-decoration:none}
+.mbtn:hover{border-color:#3a4658}
+.mbtn.prim{background:var(--c);border-color:var(--c);color:#0d1014;font-weight:600}
+.mbtn.on[data-a="z"]{background:var(--good);border-color:var(--good);color:#06180e;font-weight:600}
+.mbtn.on[data-a="w"]{background:var(--mid);border-color:var(--mid);color:#1c1503;font-weight:600}
+.mbody{padding:4px 28px 32px}
+.mbody h3{font-size:16px;margin:30px 0 12px;display:flex;align-items:center;gap:9px;letter-spacing:-.005em}
+.mbody h3::before{content:"";width:3px;height:16px;border-radius:3px;background:var(--c)}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:22px}
+.stat{background:var(--surface2);border-radius:12px;padding:11px 14px}
+.stat b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;margin-bottom:3px}
+.stat div{font-size:14px;color:var(--text)}
+.stat.big{grid-column:1/-1}
+.stat.big div{font-size:15px}
+.note{background:color-mix(in srgb,var(--c) 9%,var(--surface2));border-radius:12px;padding:12px 16px;font-size:14.5px;color:var(--soft);margin-top:10px}
+.note b{color:var(--text)}
+.video{position:relative;aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden}
+.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.video .thumb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.video .play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,transparent 50%,rgba(0,0,0,.55));cursor:pointer;border:0;width:100%;color:#fff}
+.video .play span{width:74px;height:74px;border-radius:50%;background:rgba(255,255,255,.92);color:#111;display:flex;align-items:center;justify-content:center;font-size:28px;padding-left:5px;box-shadow:0 8px 30px rgba(0,0,0,.4);transition:transform .15s}
+.video .play:hover span{transform:scale(1.07)}
+.video .vt{position:absolute;left:16px;bottom:12px;right:16px;font-size:13.5px;font-weight:600;text-shadow:0 1px 6px #000;pointer-events:none}
+.vlist{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.vlist button{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:3px 11px;cursor:pointer;font-size:12.5px;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vlist button.on{border-color:var(--c);color:var(--text)}
+.vlist a{font-size:12.5px;color:var(--accent);align-self:center;margin-left:4px}
+.novid{background:var(--surface2);border-radius:14px;padding:26px;text-align:center;color:var(--muted)}
+.fr-ordem{background:color-mix(in srgb,var(--c) 10%,var(--surface2));border-radius:12px;padding:12px 16px;margin-bottom:10px;font-size:14.5px;color:var(--soft)}
+.fr-ordem b{color:var(--text)}
+.fr{list-style:none;padding:0;margin:0;counter-reset:n;display:grid;gap:6px}
+.fr li{counter-increment:n;display:flex;gap:12px;align-items:center;padding:8px 12px 8px 10px;border-radius:12px;background:var(--surface2)}
+.fr li::before{content:counter(n);flex:none;width:24px;height:24px;border-radius:50%;background:#2a313d;color:var(--muted);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px}
+.fr li.tem::before{background:var(--c);color:#0d1014}
+.fr li.atual{box-shadow:0 0 0 1.5px var(--c) inset}
+.fr img{width:34px;height:51px;object-fit:cover;border-radius:5px;flex:none}
+.fr .ft{flex:1;font-size:14px}.fr .ft small{color:var(--muted);display:block;font-size:12.5px}
+.fr .st{font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.fr .st.s{background:#1d3a2c;color:#9fe5bd}.fr .st.n{background:#2a2f38;color:var(--muted)}.fr .st.z{background:var(--good);color:#06180e}.fr .st.a{background:var(--c);color:#0d1014}
+.fr li.tem{cursor:pointer}.fr li.tem:hover{background:#222935}
+.dlcs2{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.dlc2{background:var(--surface2);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.dlc2 img{width:100%;aspect-ratio:460/215;object-fit:cover;display:block}
+.dlc2 .db{padding:12px 14px;font-size:14px;color:var(--soft);flex:1}
+.dlc2 .dn{font-weight:700;font-size:15px;color:var(--text);margin-bottom:5px}
+.dlc2 .dt{display:inline-block;margin-top:9px;font-size:12px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border-radius:999px;padding:2px 9px}
+.dlc2 a{font-size:12.5px;color:var(--accent);margin-left:8px}
+details.more{margin-top:12px}
+details.more summary{cursor:pointer;color:var(--muted);font-size:13.5px}
+.outras{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin-top:10px}
+.outras a{background:var(--surface2);border-radius:10px;overflow:hidden;color:var(--soft);text-decoration:none;font-size:12px}
+.outras img{width:100%;aspect-ratio:460/215;object-fit:cover;display:block}
+.outras span{display:block;padding:6px 8px}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.shots img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;cursor:zoom-in;transition:opacity .15s}
+.shots img:hover{opacity:.85}
+.about{font-size:14.5px;color:var(--soft);line-height:1.6}
+.about img{max-width:100%;height:auto;border-radius:8px}
+.about h1,.about h2{font-size:16px;color:var(--text)}
+.req{font-size:13.5px;color:var(--soft)}.req ul{padding-left:18px}
+.steamq{color:var(--muted);font-style:italic;font-size:14px;margin-top:8px}
+#zoom{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
+#zoom img{max-width:95vw;max-height:92vh;border-radius:10px}
+@media(max-width:700px){.mhero{grid-template-columns:1fr;padding:22px}.mcover{width:120px}.mhero h2{font-size:24px}.mbody{padding:4px 18px 26px}}
+`;
+document.head.insertAdjacentHTML('beforeend',`<style>${css}</style>`);
+const M=document.getElementById('modal');
+const E=window.EXTRA||{}, FRQ=window.FR||{};
+const byId=Object.fromEntries(JOGOS.map(j=>[String(j.id),j]));
+const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
+const byNome=Object.fromEntries(JOGOS.map(j=>[norm(j.nome),j]));
+const capa=j=>j.cover||j.header;
+const online=location.protocol.startsWith('http');
+let atual=null;
+
+function player(j,yt,i){
+  const busca=`https://www.youtube.com/results?search_query=${encodeURIComponent((j.steam||j.nome)+' trailer')}`;
+  if(!yt||!yt.length) return `<div class="novid">Não encontrei o trailer automaticamente.<br><a class="mbtn" style="margin-top:12px" href="${busca}" target="_blank">▶ Procurar no YouTube</a></div>`;
+  const v=yt[i];
+  return `<div class="video" id="vplayer"><img class="thumb" src="https://i.ytimg.com/vi/${v.id}/hqdefault.jpg" alt="">
+    <button class="play" data-play="${v.id}" title="Assistir"><span>▶</span></button><div class="vt">${esc(v.t)}</div></div>`;
+}
+function tocar(id){
+  if(!online){ window.open('https://www.youtube.com/watch?v='+id,'_blank'); return; }
+  document.getElementById('vplayer').innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+}
+function franquia(j){
+  const f=FRQ[j.serie];
+  const meus=JOGOS.filter(x=>x.serie&&x.serie===j.serie);
+  if(!f && meus.length<2) return '';
+  const lista=f?f.jogos.map(([t,ano,k,obs])=>({t,ano,obs,g:k?byNome[norm(k)]:null}))
+    :meus.sort((a,b)=>a.ord-b.ord).map(g=>({t:g.nome,ano:(g.data.match(/\d{4}/)||[''])[0],obs:'',g}));
+  return `<h3>Franquia ${esc(j.serie)} · ordem pra jogar</h3>${f?`<div class="fr-ordem"><b>Por onde começar:</b> ${esc(f.ordem)}</div>`:''}
+  <ol class="fr">${lista.map(x=>{const g=x.g, z=g&&store[g.id]==='z', este=g&&g.id===j.id;
+    return `<li class="${g?'tem':''} ${este?'atual':''}" ${g&&!este?`data-open="${g.id}"`:''}>${g?`<img src="${capa(g)}" alt="">`:''}<div class="ft">${esc(x.t)}${x.ano?` <span style="color:var(--muted)">· ${x.ano}</span>`:''}${x.obs?`<small>${esc(x.obs)}</small>`:''}</div>
+    <span class="st ${este?'a':z?'z':g?'s':'n'}">${este?'Você está aqui':z?'✓ Zerado':g?'Você tem':'Não tem'}</span></li>`;}).join('')}</ol>`;
+}
+function dlcs(j,e){
+  const steam=(e.dlcs||[]).filter(d=>!/soundtrack|trilha|\bost\b|artbook|art book|wallpaper|digital art|songs of/i.test(d.n));
+  const usados=new Set();
+  const cards=j.dlc.map(d=>{
+    const chave=norm(d[0].split(/[\/(,]/)[0]);
+    const m=chave.length>4?steam.find(s=>!usados.has(s.id)&&norm(s.n).includes(chave)):null;
+    if(m) usados.add(m.id);
+    return `<div class="dlc2">${m?`<img loading="lazy" src="${m.img}" alt="">`:''}<div class="db"><div class="dn">${esc(d[0])}</div>${esc(d[1])}<div><span class="dt">⏱ ${esc(d[2])}</span>${m?`<a href="https://store.steampowered.com/app/${m.id}" target="_blank">ver na loja</a>`:''}</div></div></div>`;}).join('');
+  const resto=steam.filter(s=>!usados.has(s.id));
+  if(!cards&&!resto.length) return '';
+  return `<h3>DLCs e expansões</h3>${cards?`<div class="dlcs2">${cards}</div>`:''}
+  ${resto.length?`<details class="more"${cards?'':' open'}><summary>Outras DLCs na Steam (${resto.length}) – geralmente cosméticos, pacotes de carros, pinturas etc.</summary><div class="outras">${resto.slice(0,120).map(s=>`<a href="https://store.steampowered.com/app/${s.id}" target="_blank"><img loading="lazy" src="${s.img}" alt=""><span>${esc(s.n)}</span></a>`).join('')}</div></details>`:''}`;
+}
+function limpar(h){
+  const d=document.createElement('div'); d.innerHTML=h||'';
+  d.querySelectorAll('script,style,iframe,video,source,object').forEach(n=>n.remove());
+  d.querySelectorAll('*').forEach(n=>{[...n.attributes].forEach(a=>{if(/^on/i.test(a.name)||a.name==='style')n.removeAttribute(a.name)}); if(n.tagName==='IMG')n.loading='lazy'; if(n.tagName==='A')n.target='_blank';});
+  return d.innerHTML;
+}
+function abrir(id,push=true){
+  const j=byId[String(id)]; if(!j) return; const e=E[j.id]||{}; atual=j.id;
+  const st=store[j.id], c=CAT[j.cat];
+  const ctrl=e.controle==='full'?'Suporte completo':e.controle==='partial'?'Suporte parcial':'Teclado e mouse';
+  M.style.setProperty('--c',c.cor);
+  M.innerHTML=`<div class="mbox">
+  <button class="mclose" title="Fechar (Esc)">✕</button>
+  <div class="mhero" style="background-image:url('${(e.shots&&e.shots[0])||j.header}')">
+    <img class="mcover" src="${capa(j)}" alt="">
+    <div>
+      <span class="mcat">${esc(c.nome)}</span>
+      <h2>${esc(j.nome)}</h2>
+      <div class="tags"><span class="tag t-${j.porte}">${j.porte}</span>${mcTag(j.mc,j.mcAprox)}${j.coop?'<span class="tag">Coop</span>':''}${j.multi?'<span class="tag">Multiplayer</span>':''}${j.ptbr?'<span class="tag">PT-BR</span>':''}${j.gratis?'<span class="tag">Grátis</span>':''}</div>
+      <p class="lead">${esc(j.oque)}</p>
+      <div class="mactions">
+        <a class="mbtn prim" href="steam://run/${j.id}">▶ Jogar na Steam</a>
+        <button class="mbtn ${st==='z'?'on':''}" data-a="z" data-id="${j.id}">✓ ${st==='z'?'Zerado':'Marcar zerado'}</button>
+        <button class="mbtn ${st==='w'?'on':''}" data-a="w" data-id="${j.id}">★ Quero jogar</button>
+        <a class="mbtn" href="https://store.steampowered.com/app/${j.id}" target="_blank">Loja</a>
+        <a class="mbtn" href="https://howlongtobeat.com/?q=${encodeURIComponent(j.steam||j.nome)}" target="_blank">HowLongToBeat</a>
+      </div>
+    </div>
+  </div>
+  <div class="mbody">
+    <div class="stats">
+      <div class="stat big"><b>⏱ Tempo pra zerar</b><div>${esc(j.horas)}</div></div>
+      <div class="stat"><b>Desenvolvedora</b><div>${esc(j.dev.join(', ')||'—')}</div></div>
+      <div class="stat"><b>Publicadora</b><div>${esc(j.pub.join(', ')||'—')}</div></div>
+      <div class="stat"><b>Lançamento</b><div>${esc(j.data||'—')}</div></div>
+      <div class="stat"><b>Gêneros (Steam)</b><div>${esc(j.generos.join(', ')||'—')}</div></div>
+      ${e.achiev?`<div class="stat"><b>Conquistas</b><div>${e.achiev}</div></div>`:''}
+      ${e.controle?`<div class="stat"><b>Controle</b><div>${ctrl}</div></div>`:''}
+    </div>
+    ${j.obs?`<div class="note"><b>Bom saber:</b> ${esc(j.obs)}</div>`:''}
+    <h3>Trailer</h3>
+    <div id="vbox">${player(j,e.yt,0)}</div>
+    ${e.yt&&e.yt.length>1?`<div class="vlist">${e.yt.map((v,i)=>`<button data-v="${i}" class="${i?'':'on'}" title="${esc(v.t)}">${esc(v.t)}</button>`).join('')}<a href="https://www.youtube.com/results?search_query=${encodeURIComponent((j.steam||j.nome)+' trailer')}" target="_blank">mais no YouTube ↗</a></div>`:''}
+    ${franquia(j)}
+    ${dlcs(j,e)}
+    ${e.shots&&e.shots.length?`<h3>Imagens</h3><div class="shots">${e.shots.map(s=>`<img loading="lazy" src="${s}" data-zoom="${s}" alt="">`).join('')}</div>`:''}
+    ${e.about?`<h3>Sobre o jogo <span style="color:var(--muted);font-weight:400;font-size:13px">(texto oficial da Steam)</span></h3><div class="about">${limpar(e.about)}</div>`:j.desc?`<h3>Sobre o jogo</h3><p class="steamq">“${esc(j.desc)}”</p>`:''}
+    ${e.req?`<details class="more"><summary>💻 Requisitos mínimos (PC)</summary><div class="req">${limpar(e.req)}</div></details>`:''}
+  </div></div>`;
+  M._yt=e.yt; M._j=j;
+  M.hidden=false; document.body.style.overflow='hidden'; M.scrollTop=0;
+  if(push) history.pushState({j:j.id},'','#jogo-'+j.id);
+}
+function fechar(push=true){ atual=null; M.hidden=true; M.innerHTML=''; document.body.style.overflow=''; if(push&&location.hash.startsWith('#jogo-')) history.pushState({},'',location.pathname+location.search); }
+window.reabrirJogo=()=>{ if(atual&&!M.hidden){ const y=M.scrollTop; abrir(atual,false); M.scrollTop=y; } };
+M.addEventListener('click',ev=>{
+  if(ev.target===M||ev.target.closest('.mclose')) return fechar();
+  const p=ev.target.closest('[data-play]'); if(p) return tocar(p.dataset.play);
+  const v=ev.target.closest('[data-v]'); if(v){ document.getElementById('vbox').innerHTML=player(M._j,M._yt,+v.dataset.v); M.querySelectorAll('.vlist button').forEach(b=>b.classList.toggle('on',b===v)); tocar(M._yt[+v.dataset.v].id); return; }
+  const o=ev.target.closest('[data-open]'); if(o) return abrir(o.dataset.open);
+  const z=ev.target.closest('[data-zoom]'); if(z){ document.body.insertAdjacentHTML('beforeend',`<div id="zoom"><img src="${z.dataset.zoom}"></div>`); document.getElementById('zoom').onclick=function(){this.remove()}; return; }
+});
+// botões zerado/quero jogar dentro da janela
+M.addEventListener('click',ev=>{ const b=ev.target.closest('.mbtn[data-a]'); if(!b) return; const id=b.dataset.id,a=b.dataset.a; store[id]=store[id]===a?undefined:a; if(!store[id]) delete store[id]; save(); render(); window.reabrirJogo(); });
+document.addEventListener('keydown',ev=>{ if(ev.key==='Escape'){ const z=document.getElementById('zoom'); if(z) z.remove(); else if(!M.hidden) fechar(); }});
+document.getElementById('main').addEventListener('click',ev=>{
+  if(ev.target.closest('a,button')) return;
+  const c=ev.target.closest('.card'); if(c) abrir(c.id.slice(1));
+});
+window.addEventListener('popstate',()=>{ const m=location.hash.match(/^#jogo-(\d+)/); if(m) abrir(m[1],false); else fechar(false); });
+const m0=location.hash.match(/^#jogo-(\d+)/); if(m0) abrir(m0[1],false);
+})();
