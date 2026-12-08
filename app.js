@@ -3,6 +3,9 @@ const $=s=>document.querySelector(s);
 const CFG=window.CONFIG||{};
 const _qs=new URLSearchParams(location.search);
 const perfilPedido=_qs.get('perfil'), comumPedido=_qs.get('comum');
+// Plataformas dos jogos de console (os da Steam não têm 'plataforma')
+const PLAT={psx:'PS1',ps2:'PS2',ps3:'PS3',psp:'PSP',vita:'PS Vita',n64:'Nintendo 64',gc:'GameCube',wii:'Wii',wiiu:'Wii U',nds:'Nintendo DS',n3ds:'Nintendo 3DS',gba:'Game Boy Advance',x360:'Xbox 360'};
+const PLAT_ORD=['ps2','ps3','psp','vita','psx','wii','wiiu','gc','n64','nds','n3ds','gba','x360'];
 let SUB='Minha biblioteca', MEDIAS={}, NOTAS_PERFIL={}, PERFIL=null, COMUM=null, EU=null;
 // Sessão do "Entrar com a Steam": o servidor devolve um token no endereço (#entrou=...)
 const SESS='biblioteca-sessao'; let sessao=null; const loginFalhou=location.hash==='#login-falhou';
@@ -28,7 +31,7 @@ function lerMarcas(){ try{ store=JSON.parse(localStorage.getItem(chaveMarcas)||'
 const save=()=>{ try{ localStorage.setItem(chaveMarcas,JSON.stringify(store)); }catch{} };
 
 // Cor de cada estilo de jogo
-const CORES={crime:'#f2705c',rpgaberto:'#b794f6',aventura:'#f5a54a',tiro:'#ff8a4c',souls:'#a8b3c4',horror:'#e5484d',narrativa:'#e58fd6',puzzle:'#3dd6e0',indie:'#f78fb3',metroid:'#8f9cff',plataforma:'#5fb0ff',rogue:'#ff6f91',arpg:'#d9a441',surv3d:'#8fd14f',sandbox2d:'#b6e05a',fazenda:'#4fd18b',rpgindie:'#d6a4ff',estrategia:'#f2c94c',simtrab:'#4cc3f0',simcorrida:'#2fa8e0',arcade:'#4f8df7',drift:'#7b7ff2',coopterror:'#d94a6a',party:'#ffd166',online:'#ff5d73',luta:'#ff4d4d',mmo:'#9b7bff',lego:'#f7d23e',casual:'#3fd1b0',software:'#7d8796',novo:'#8b95a5'};
+const CORES={crime:'#f2705c',rpgaberto:'#b794f6',aventura:'#f5a54a',tiro:'#ff8a4c',souls:'#a8b3c4',horror:'#e5484d',narrativa:'#e58fd6',puzzle:'#3dd6e0',indie:'#f78fb3',metroid:'#8f9cff',plataforma:'#5fb0ff',rogue:'#ff6f91',arpg:'#d9a441',surv3d:'#8fd14f',sandbox2d:'#b6e05a',fazenda:'#4fd18b',rpgindie:'#d6a4ff',estrategia:'#f2c94c',simtrab:'#4cc3f0',simcorrida:'#2fa8e0',arcade:'#4f8df7',drift:'#7b7ff2',coopterror:'#d94a6a',party:'#ffd166',online:'#ff5d73',luta:'#ff4d4d',mmo:'#9b7bff',lego:'#f7d23e',casual:'#3fd1b0',software:'#7d8796',rpgturno:'#e7a6ff',novo:'#8b95a5'};
 let CATS=[], CAT={}, JOGOS=[], AO_VIVO=false, F=[], DONO=true;
 const on=new Set(); let catSel=null;
 
@@ -40,7 +43,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const CDN=id=>`https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${id}`;
 function capaFalhou(img){
   const id=img.dataset.id;
-  if(img.src.includes('library_600x900')&&!img.dataset.tentou){ img.dataset.tentou=1; img.classList.add('wide'); img.src=`${CDN(id)}/header.jpg`; return; }
+  if(/^\d+$/.test(id)&&img.src.includes('library_600x900')&&!img.dataset.tentou){ img.dataset.tentou=1; img.classList.add('wide'); img.src=`${CDN(id)}/header.jpg`; return; }
   img.replaceWith(Object.assign(document.createElement('div'),{className:'nome-sem-capa',textContent:img.alt||'Sem capa'}));
 }
 
@@ -107,6 +110,7 @@ async function carregar(){
     const salvos=await getJSON('db/minha-biblioteca.json').catch(()=>[]);
     for(const id of salvos){ if(vistos.has(+id)||!banco[id]) continue; vistos.add(+id); JOGOS.push({...banco[id],jog:null,ult:0,familia:true}); }
   }
+  await somarConsoles(perfil?perfil.id:CFG.dono,banco,vistos);
   if(perfil && CFG.api){
     PERFIL=perfil;
     NOTAS_PERFIL=await getJSON(`${CFG.api}/notas/perfil?steamid=${perfil.id}`).catch(()=>({}));
@@ -114,6 +118,11 @@ async function carregar(){
   return montar(fr,avisos);
 }
 
+// Jogos de console de um perfil (lista em db/consoles/<steamid>.json)
+async function consolesDe(id){ return id?(await getJSON(`db/consoles/${id}.json`).catch(()=>null))?.jogos||[]:[]; }
+async function somarConsoles(id,banco,vistos){
+  for(const cid of await consolesDe(id)){ if(vistos.has(cid)||!banco[cid]) continue; vistos.add(cid); JOGOS.push({...banco[cid],jog:null,ult:0}); }
+}
 // Junta várias bibliotecas e deixa só os jogos que todo mundo tem
 async function carregarComum(banco,apelidos,avisos){
   const pedidos=comumPedido.split(',').map(s=>s.trim()).filter(Boolean).slice(0,5);
@@ -132,6 +141,8 @@ async function carregarComum(banco,apelidos,avisos){
     j.jog=j.horasPor.reduce((s,x)=>s+x.h,0); j.ult=Math.max(...ok.map((d,i)=>mapas[i].get(id).u||0));
     JOGOS.push(j);
   }
+  const cons=await Promise.all(ok.map(d=>consolesDe(d.perfil.id)));
+  for(const cid of cons[0]) if(banco[cid]&&cons.every(l=>l.includes(cid))) JOGOS.push({...banco[cid],jog:null,ult:0,horasPor:null});
   AO_VIVO=true; COMUM=ok.map(d=>d.perfil);
   const nomes=COMUM.map(p=>p.nome); const lista=nomes.slice(0,-1).join(', ')+' e '+nomes.at(-1);
   SUB=`Em comum: ${lista}`; document.title=`Em comum · Locadora da Galerinha`;
@@ -151,7 +162,7 @@ function montar(fr,avisos){
   const _n=s=>(s||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,''); const FRPOS={};
   Object.values(fr||{}).forEach(f=>f.jogos.forEach((g,i)=>{ if(g[2]) FRPOS[_n(g[2])]=i; }));
   JOGOS.forEach(j=>{ j.fr=FRPOS[_n(j.nome)]??(1000+(j.ord||0)/1e8); j.hn=horasNum(j.horas);
-    j.busca=semAcento([j.nome,j.steam,j.serie,j.dev.join(' '),j.pub.join(' '),CAT[j.cat].nome,j.generos.join(' '),j.pasta,j.oque].join(' ')); });
+    j.busca=semAcento([PLAT[j.plataforma]||'pc steam',j.nome,j.steam,j.serie,j.dev.join(' '),j.pub.join(' '),CAT[j.cat].nome,j.generos.join(' '),j.pasta,j.oque].join(' ')); });
 
   F=[
    ['Porte','AAA',j=>j.porte==='AAA','porte'],['Porte','AA',j=>j.porte==='AA','porte'],['Porte','Indie',j=>j.porte==='Indie','porte'],
@@ -159,6 +170,8 @@ function montar(fr,avisos){
    ['Tipo','Coop',j=>j.coop,'x2'],['Tipo','Multiplayer',j=>j.multi,'x3'],['Tipo','Tem DLC',j=>j.dlc.length>0,'x1'],['Tipo','PT-BR',j=>j.ptbr,'x4'],['Tipo','Nota 85+',j=>j.mc>=85,'x5'],
    ['Meu progresso','✓ Zerados',j=>store[j.id]==='z','m'],['Meu progresso','★ Quero jogar',j=>store[j.id]==='w','m'],['Meu progresso','Não zerados',j=>store[j.id]!=='z','m2']
   ];
+  const plats=PLAT_ORD.filter(p=>JOGOS.some(j=>j.plataforma===p));
+  if(plats.length){ F.push(['Plataforma','PC (Steam)',j=>!j.plataforma,'pl']); plats.forEach(p=>F.push(['Plataforma',PLAT[p],j=>j.plataforma===p,'pl'])); }
   if(AO_VIVO){
     F.push(['Meu progresso','Nunca joguei',j=>j.jog===0,'m3']);
     $('#sort').insertAdjacentHTML('beforeend','<option value="jogados">Mais jogados</option><option value="recentes">Jogados recentemente</option>');
@@ -169,7 +182,7 @@ function montar(fr,avisos){
   $('#filters').innerHTML=html+'</div>';
 
   render();
-  const s=document.createElement('script'); s.src='detalhes-ui.js?v=6'; document.body.appendChild(s);
+  const s=document.createElement('script'); s.src='detalhes-ui.js?v=7'; document.body.appendChild(s);
 }
 
 function pass(j){
@@ -184,6 +197,7 @@ function mcPill(v,a){ if(v==null) return ''; const k=v>=75?'g':v>=50?'m':'b'; re
 function card(j,mostrarCat){
   const img=j.cover||j.header; const st=store[j.id]; const c=CAT[j.cat];
   const pills=[];
+  if(j.plataforma) pills.push(`<span class="pill plat" title="Jogo de ${esc(PLAT[j.plataforma])}">${esc(PLAT[j.plataforma])}</span>`);
   if(mostrarCat) pills.push(`<span class="pill cat">${esc(c.nome.split(/[(:&]/)[0].trim())}</span>`);
   if(j.basico) pills.push('<span class="pill novo" title="Ainda sem o texto detalhado">sem capricho</span>');
   else pills.push(`<span class="pill h" title="${esc(j.horas)}">⏱ ${esc(horasCurto(j.horas))}</span>`);
@@ -193,7 +207,7 @@ function card(j,mostrarCat){
   if(AO_VIVO&&j.jog!=null) pills.push(`<span class="pill play" title="${COMUM?'Soma das horas de todo mundo':'Tempo de jogo na Steam'}">🎮 ${jogadas(j.jog).replace(' jogados','').replace(' jogadas','')}</span>`);
   return `<article class="card" id="j${j.id}" style="--c:${c.cor}" tabindex="0">
   <div class="poster">
-    <img class="${/-wide|header\.jpg/.test(img)?'wide':''}" loading="lazy" src="${esc(img)}" alt="${esc(j.nome)}" data-id="${j.id}" onerror="capaFalhou(this)">
+    ${img?`<img class="${/-wide|header\.jpg/.test(img)?'wide':''}" loading="lazy" src="${esc(img)}" alt="${esc(j.nome)}" data-id="${j.id}" onerror="capaFalhou(this)">`:`<div class="nome-sem-capa">${esc(j.nome)}</div>`}
     ${st==='z'?'<span class="badge-z">✓ Zerado</span>':st==='w'?'<span class="badge-w">★ Quero jogar</span>':''}
     <div class="acts"><button class="${st==='z'?'on':''}" data-a="z" data-id="${j.id}" title="Marcar como zerado">✓</button><button class="${st==='w'?'on':''}" data-a="w" data-id="${j.id}" title="Quero jogar">★</button></div>
   </div>

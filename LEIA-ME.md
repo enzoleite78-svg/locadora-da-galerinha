@@ -48,11 +48,35 @@ O pedido é algo como: "capricha nos jogos que não foram caprichados".
 
 Os segredos (endereço do porteiro e senha da fila) ficam fora do repositório, em `Documentos\BibliotecaJogos\segredos.json`.
 
+O `puxar-fila` já baixa a descrição e o preço de cada DLC da Steam. No site elas aparecem separadas por tipo
+(expansões, veículos/personagens, cosméticos, edições, trilhas). Pra completar jogos antigos: `node ferramentas/dlcs.mjs`
+(pode parar e rodar de novo, continua de onde parou).
+
+## Jogos de console (PS2, PSP, Wii, Wii U...)
+
+Vêm da coleção do Boxshelf (frontend de emuladores). Ficam no mesmo banco, com id tipo `psp-god-of-war-ghost-of-sparta`
+e o campo `plataforma` (`psx ps2 ps3 psp vita n64 gc wii wiiu nds n3ds gba x360`). A lista de cada pessoa fica em
+`db/consoles/<steamid>.json` (`{"jogos":[ids]}`).
+
+1. `node ferramentas/importar-boxshelf.mjs "D:\...\Boxshelf\data\library-cache.json"` gera `ferramentas/trabalho/consoles.json`
+   (capa, trailer, imagens e texto do LaunchBox de cada jogo).
+2. Escrever o capricho em `ferramentas/trabalho/caprichos-consoles.json` (mesmos campos dos jogos da Steam; só os ids que
+   estão ali entram, então é ali que se pula repetido e lixo). Pode sobrescrever `nome`, `data` (AAAA-MM-DD), `dev`, `pub`.
+   Se o RetroAchievements achar o jogo errado, ponha `"ra": <id do jogo no RA>` direto no `db/jogos.json`.
+3. `node ferramentas/gravar-consoles.mjs [steamid]` grava banco, detalhes, capas (600px) e a coleção. Depois é só commitar.
+
+## RetroAchievements
+
+O porteiro busca as conquistas (`/ra/jogo?plat=&titulo=&u=`) com a chave do RA, que fica só no servidor:
+`npx wrangler secret put RA_KEY` (a chave fica em retroachievements.org → Settings → Keys, "Web API Key").
+Quem entrou com a Steam salva o usuário do RA na conta (`POST /ra/conta`), aí os amigos veem o progresso dessa pessoa.
+Sem login, o usuário fica só no navegador.
+
 ## Publicar o porteiro (uma vez)
 
 Rodar dentro de `servidor/`:
 `npx wrangler login`, `npx wrangler d1 create biblioteca-fila` (colocar o id no wrangler.toml),
-`npx wrangler d1 execute biblioteca-fila --remote --file=schema.sql`,
+`npx wrangler d1 execute biblioteca-fila --remote --file=schema.sql` (banco antigo: `ALTER TABLE usuarios ADD COLUMN ra TEXT`),
 `npx wrangler secret put STEAM_KEY`, `npx wrangler secret put ADMIN`, `npx wrangler secret put SESSAO` (texto aleatório longo, assina o login) e `npx wrangler deploy`.
 Depois, colocar o endereço em `config.js` (`api`).
 

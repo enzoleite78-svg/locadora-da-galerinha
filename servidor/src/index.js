@@ -72,7 +72,8 @@ async function biblioteca(url, env) {
     }
   } catch (e) { /* a fila nunca pode impedir a pessoa de ver a biblioteca */ }
 
-  return json({ perfil: { id, nome: p?.personaname || 'Jogador', avatar: p?.avatarfull || '' }, jogos }, 200, { 'Cache-Control': 'public, max-age=300' });
+  const ra = env.DB ? (await env.DB.prepare('SELECT ra FROM usuarios WHERE steamid = ?').bind(id).first().catch(() => null))?.ra || null : null;
+  return json({ perfil: { id, nome: p?.personaname || 'Jogador', avatar: p?.avatarfull || '', ra }, jogos }, 200, { 'Cache-Control': 'public, max-age=300' });
 }
 
 async function jogo(appid, req, ctx) {
@@ -157,7 +158,7 @@ async function loginVolta(url, env) {
   try {
     const s = await steam(`https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key=${env.STEAM_KEY}&steamids=${id}`);
     const p = s?.response?.players?.[0];
-    await env.DB.prepare('INSERT OR REPLACE INTO usuarios (steamid, nome, avatar, atualizado) VALUES (?, ?, ?, ?)')
+    await env.DB.prepare('INSERT INTO usuarios (steamid, nome, avatar, atualizado) VALUES (?, ?, ?, ?) ON CONFLICT(steamid) DO UPDATE SET nome = excluded.nome, avatar = excluded.avatar, atualizado = excluded.atualizado')
       .bind(id, p?.personaname || 'Jogador', p?.avatarfull || '', new Date().toISOString()).run();
   } catch (e) { }
   return Response.redirect(de + '#entrou=' + await criarSessao(id, env), 302);
@@ -167,16 +168,17 @@ async function loginVolta(url, env) {
 async function eu(req, env) {
   const id = await usuario(req, env);
   if (!id) return erro('sem_login', 'Entre com a Steam.', 401);
-  const u = await env.DB.prepare('SELECT steamid AS id, nome, avatar FROM usuarios WHERE steamid = ?').bind(id).first();
+  const u = await env.DB.prepare('SELECT steamid AS id, nome, avatar, ra FROM usuarios WHERE steamid = ?').bind(id).first();
   return json(u || { id, nome: 'Jogador', avatar: '' });
 }
+const idJogo = v => { const n = Math.trunc(+v); if (n > 0 && n < 1e9) return n; return /^[a-z0-9]{2,5}-[a-z0-9-]{1,80}$/.test(String(v || '')) ? String(v) : null; };
 async function darNota(req, env) {
   const id = await usuario(req, env);
   if (!id) return erro('sem_login', 'Entre com a Steam pra dar nota.', 401);
   const b = await req.json().catch(() => ({}));
-  const appid = Math.trunc(+b.appid), nota = Math.trunc(+b.nota);
+  const appid = idJogo(b.appid), nota = Math.trunc(+b.nota);
   const texto = String(b.texto || '').replace(/\s+/g, ' ').trim().slice(0, 280);
-  if (!(appid > 0 && appid < 1e9)) return erro('invalido', 'Jogo inválido.');
+  if (!appid) return erro('invalido', 'Jogo inválido.');
   if (nota === 0) {
     await env.DB.prepare('DELETE FROM notas WHERE steamid = ? AND appid = ?').bind(id, appid).run();
     return json({ ok: true, removida: true });
@@ -187,8 +189,8 @@ async function darNota(req, env) {
   return json({ ok: true });
 }
 async function notasDoJogo(url, env) {
-  const appid = Math.trunc(+url.searchParams.get('appid'));
-  if (!(appid > 0)) return erro('invalido', 'Jogo inválido.');
+  const appid = idJogo(url.searchParams.get('appid'));
+  if (!appid) return erro('invalido', 'Jogo inválido.');
   const { results } = await env.DB.prepare(
     'SELECT n.steamid AS id, u.nome, u.avatar, n.nota, n.texto, n.data FROM notas n LEFT JOIN usuarios u ON u.steamid = n.steamid WHERE n.appid = ? ORDER BY n.data DESC LIMIT 200'
   ).bind(appid).all();
@@ -206,6 +208,89 @@ async function mediasGerais(env) {
   return json(Object.fromEntries(results.map(r => [r.appid, [r.media, r.total]])), 200, { 'Cache-Control': 'public, max-age=60' });
 }
 
+// ---------- RetroAchievements ----------
+// A chave do RA fica só aqui no servidor (segredo RA_KEY). O site manda o nome de usuário e o jogo.
+const RA = 'https://retroachievements.org/API/';
+const RA_CONSOLES = { psx: 'PlayStation', ps2: 'PlayStation 2', ps3: 'PlayStation 3', psp: 'PlayStation Portable', vita: 'PlayStation Vita', n64: 'Nintendo 64', gc: 'GameCube', wii: 'Wii', wiiu: 'Wii U', nds: 'Nintendo DS', n3ds: 'Nintendo 3DS', gba: 'Game Boy Advance', x360: 'Xbox 360' };
+const okUsuarioRA = u => /^[A-Za-z0-9_]{2,32}$/.test(u || '');
+async function raGet(env, ep, params) {
+  const r = await fetch(RA + ep + '?' + new URLSearchParams({ y: env.RA_KEY, ...params }), { headers: { 'User-Agent': 'LocadoraDaGalerinha/1.0' } });
+  if (!r.ok) throw new Error('ra ' + r.status);
+  return r.json();
+}
+// Respostas que mudam pouco ficam guardadas no cache do Cloudflare
+async function raCache(env, ctx, chave, horas, buscar) {
+  const req = new Request('https://cache.local/ra/' + encodeURIComponent(chave));
+  const hit = await caches.default.match(req);
+  if (hit) return hit.json();
+  const dados = await buscar();
+  ctx.waitUntil(caches.default.put(req, new Response(JSON.stringify(dados), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + horas * 3600 } })));
+  return dados;
+}
+const normRA = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ').replace(/\b(the|a|of)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+async function raConsoleId(env, ctx, plat) {
+  const nome = RA_CONSOLES[plat]; if (!nome) return null;
+  const lista = await raCache(env, ctx, 'consoles', 24 * 7, () => raGet(env, 'API_GetConsoleIDs.php', { g: 1 }));
+  const c = lista.find(c => (c.Name || c.name) === nome);
+  return c ? (c.ID ?? c.id) : null;
+}
+async function raAcharJogo(env, ctx, plat, titulo) {
+  const cid = await raConsoleId(env, ctx, plat);
+  if (!cid) return { semConsole: true };
+  const jogos = await raCache(env, ctx, 'lista-' + cid, 24 * 3, async () =>
+    (await raGet(env, 'API_GetGameList.php', { i: cid, f: 1 })).map(g => [g.ID ?? g.id, g.Title ?? g.title]).filter(g => !/^~/.test(g[1])));
+  const alvo = normRA(titulo), pal = new Set(alvo.split(' '));
+  let melhor = null, nota = 0;
+  for (const [id, t] of jogos) {
+    const n = normRA(t.replace(/\s*\|.*$/, ''));
+    let s = n === alvo ? 100 : 0;
+    if (!s) { const p = n.split(' '); const comuns = p.filter(x => pal.has(x)).length; s = comuns / Math.max(p.length, pal.size) * 90; }
+    if (s > nota) { nota = s; melhor = id; }
+  }
+  return nota >= 60 ? { id: melhor } : { semJogo: true };
+}
+async function raJogo(url, env, ctx) {
+  if (!env.RA_KEY) return erro('sem_chave', 'O servidor ainda não tem a chave do RetroAchievements.', 503);
+  const plat = url.searchParams.get('plat'), u = url.searchParams.get('u');
+  let id = Math.trunc(+url.searchParams.get('id')) || null;
+  if (!id) {
+    const achado = await raAcharJogo(env, ctx, plat, String(url.searchParams.get('titulo') || '').slice(0, 120));
+    if (achado.semConsole) return json({ semConquistas: true, motivo: 'O RetroAchievements ainda não tem conquistas pra esse console.' });
+    if (achado.semJogo) return json({ semConquistas: true, motivo: 'Não achei esse jogo no RetroAchievements (pode não ter conquistas ainda).' });
+    id = achado.id;
+  }
+  const d = okUsuarioRA(u)
+    ? await raGet(env, 'API_GetGameInfoAndUserProgress.php', { g: id, u })
+    : await raCache(env, ctx, 'jogo-' + id, 24, () => raGet(env, 'API_GetGameExtended.php', { i: id }));
+  const ach = Object.values(d.Achievements || {}).sort((a, b) => (a.DisplayOrder - b.DisplayOrder) || (a.ID - b.ID));
+  const jogadores = d.NumDistinctPlayers || d.NumDistinctPlayersCasual || 0;
+  return json({
+    jogo: { id, titulo: d.Title, console: d.ConsoleName, icone: d.ImageIcon ? 'https://media.retroachievements.org' + d.ImageIcon : '' },
+    usuario: okUsuarioRA(u) ? u : null,
+    total: ach.length, feitas: d.NumAwardedToUser ?? null, feitasHard: d.NumAwardedToUserHardcore ?? null,
+    pontos: ach.reduce((s, a) => s + (a.Points || 0), 0),
+    conquistas: ach.map(a => ({
+      t: a.Title, d: a.Description, p: a.Points, b: a.BadgeName,
+      ganho: a.DateEarned || null, hard: a.DateEarnedHardcore || null,
+      raro: jogadores ? Math.round((a.NumAwarded || 0) / jogadores * 100) : null
+    }))
+  }, 200, { 'Cache-Control': okUsuarioRA(u) ? 'no-store' : 'public, max-age=3600' });
+}
+async function raConta(req, env) {
+  const id = await usuario(req, env);
+  if (!id) return erro('sem_login', 'Entre com a Steam primeiro.', 401);
+  const b = await req.json().catch(() => ({}));
+  const u = String(b.usuario || '').trim();
+  if (!u) { await env.DB.prepare('UPDATE usuarios SET ra = NULL WHERE steamid = ?').bind(id).run(); return json({ ok: true, ra: null }); }
+  if (!okUsuarioRA(u)) return erro('invalido', 'Nome de usuário do RetroAchievements inválido.');
+  if (!env.RA_KEY) return erro('sem_chave', 'O servidor ainda não tem a chave do RetroAchievements.', 503);
+  const p = await raGet(env, 'API_GetUserProfile.php', { u }).catch(() => null);
+  const nome = p?.User || p?.user;
+  if (!nome) return erro('nao_achei', 'Não achei esse usuário no RetroAchievements.', 404);
+  await env.DB.prepare('UPDATE usuarios SET ra = ? WHERE steamid = ?').bind(nome, id).run();
+  return json({ ok: true, ra: nome, pontos: p.TotalPoints ?? null, foto: p.UserPic ? 'https://media.retroachievements.org' + p.UserPic : '' });
+}
+
 export default {
   async fetch(req, env, ctx) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
@@ -220,6 +305,8 @@ export default {
       if (url.pathname === '/nota' && req.method === 'POST') return await darNota(req, env);
       if (url.pathname === '/notas') return await notasDoJogo(url, env);
       if (url.pathname === '/notas/perfil') return await notasDoPerfil(url, env);
+      if (url.pathname === '/ra/jogo') return await raJogo(url, env, ctx);
+      if (url.pathname === '/ra/conta' && req.method === 'POST') return await raConta(req, env);
       if (url.pathname === '/notas/medias') return await mediasGerais(env);
       if (url.pathname === '/fila') {
         if (!autorizado(req, env)) return erro('sem_acesso', 'Senha errada.', 401);

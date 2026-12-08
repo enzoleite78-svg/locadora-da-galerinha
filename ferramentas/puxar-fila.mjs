@@ -3,6 +3,7 @@
 // Gera ferramentas/trabalho/pendentes.json (dados completos) e resumo.md (pra ler e escrever o capricho).
 import path from 'path'; import fs from 'fs';
 import { TRAB, db, lerJSON, gravarJSON, segredos, getJSON, sleep, limparNome, trailersYT } from './comum.mjs';
+import { descreverDLCs } from './dlcs.mjs';
 
 const limite = +process.argv[2] || 40;
 const { api, admin } = segredos();
@@ -28,6 +29,7 @@ for (const [i, g] of todo.entries()) {
     const x = await getJSON(`https://store.steampowered.com/api/dlcforapp/?appid=${id}&l=brazilian&cc=br`).catch(() => null);
     dlcs = (x?.dlc || []).map(z => ({ id: z.id, n: limparNome(z.name), img: z.header_image, data: z.release_date?.date }));
     await sleep(1500);
+    await descreverDLCs({ dlcs });
   }
   const yt = await trailersYT(v.name);
   const cats = (v.categories || []).map(c => c.description);
@@ -57,7 +59,7 @@ for (const [id, p] of Object.entries(pend)) {
     `Gêneros: ${p.generos.join(', ')} · Recursos: ${p.cats.filter(c => /co-?op|cooperativ|multi|pvp|online|tela/i.test(c)).join(', ') || '—'}`,
     `Steam: ${p.desc}`,
     `Sobre (trecho): ${semTexto(e.about).slice(0, 700)}`,
-    `DLCs (${dl.length}): ${dl.slice(0, 25).map(d => d.n).join(' | ') || '—'}`, '');
+    `DLCs (${dl.length}): ${dl.slice(0, 25).map(d => d.d ? `${d.n} (${d.d.slice(0, 90)})` : d.n).join(' | ') || '—'}`, '');
 }
 fs.writeFileSync(path.join(TRAB, 'resumo.md'), linhas.join('\n'));
 console.log('Pronto. Leia ferramentas/trabalho/resumo.md');
