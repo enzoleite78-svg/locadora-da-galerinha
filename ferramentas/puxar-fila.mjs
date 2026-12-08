@@ -10,8 +10,11 @@ const fila = (await getJSON(api + '/fila', { headers: { Authorization: 'Bearer '
 const banco = lerJSON(db('jogos.json'), {});
 const fPend = path.join(TRAB, 'pendentes.json');
 const pend = lerJSON(fPend, {});
-const todo = fila.filter(g => !banco[g.appid]).slice(0, limite);
-console.log(`Fila: ${fila.length} jogos (${fila.length - fila.filter(g => !banco[g.appid]).length} já caprichados). Puxando ${todo.length}.`);
+const apel = lerJSON(db('apelidos.json'), {});
+const jaFeitos = fila.filter(g => banco[g.appid] || banco[apel[g.appid]]).map(g => g.appid);
+if (jaFeitos.length) await getJSON(api + '/fila', { method: 'POST', headers: { Authorization: 'Bearer ' + admin, 'Content-Type': 'application/json' }, body: JSON.stringify({ remover: jaFeitos }) });
+const todo = fila.filter(g => !jaFeitos.includes(g.appid)).slice(0, limite);
+console.log(`Fila: ${fila.length} jogos (${jaFeitos.length} já caprichados, tirados da fila). Puxando ${todo.length}.`);
 
 for (const [i, g] of todo.entries()) {
   if (pend[g.appid]?.ok) continue;

@@ -24,8 +24,8 @@ async function resolverPerfil(txt, env) {
 }
 
 async function indiceCaprichados(env) {
-  const r = await fetch(env.SITE + '/db/indice.json', { cf: { cacheTtl: 300, cacheEverything: true } });
-  if (!r.ok) return new Set();
+  const r = await fetch(env.SITE + '/db/indice.json', { cf: { cacheTtl: 120, cacheEverything: true } });
+  if (!r.ok) return null;
   const cap = new Set((await r.json()).map(Number));
   // edições repetidas (db/apelidos.json) contam como caprichadas se a edição principal estiver no banco
   try {
@@ -56,6 +56,7 @@ async function biblioteca(url, env) {
   // Coloca na fila os jogos que ainda não têm capricho
   try {
     const cap = await indiceCaprichados(env);
+    if (!cap || cap.size < 50) throw new Error('índice indisponível'); // sem índice confiável, não mexe na fila
     const faltam = jogos.filter(g => !cap.has(g.id)).slice(0, 3000);
     if (faltam.length && env.DB) {
       const hash = await sha256('biblioteca:' + id);
