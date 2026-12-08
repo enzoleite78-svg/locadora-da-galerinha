@@ -1,7 +1,28 @@
 // Biblioteca de jogos: carrega o banco de jogos caprichados e a biblioteca da Steam do perfil
 const $=s=>document.querySelector(s);
 const CFG=window.CONFIG||{};
-const perfilPedido=new URLSearchParams(location.search).get('perfil');
+const _qs=new URLSearchParams(location.search);
+const perfilPedido=_qs.get('perfil'), comumPedido=_qs.get('comum');
+let MEDIAS={}, NOTAS_PERFIL={}, PERFIL=null, COMUM=null, EU=null;
+// Sessão do "Entrar com a Steam": o servidor devolve um token no endereço (#entrou=...)
+const SESS='biblioteca-sessao'; let sessao=null; const loginFalhou=location.hash==='#login-falhou';
+{ const m=location.hash.match(/^#entrou=([\w-]+\.[\w-]+)$/);
+  try{ if(m) localStorage.setItem(SESS,m[1]); sessao=localStorage.getItem(SESS); }catch{ sessao=m?m[1]:null; }
+  if(m||loginFalhou) history.replaceState(null,'',location.pathname+location.search); }
+const auth=()=>sessao?{Authorization:'Bearer '+sessao}:{};
+async function carregarEu(){
+  if(!sessao) return;
+  try{ EU=await getJSON(CFG.api+'/eu',{headers:auth()}); }
+  catch(e){ EU=null; sessao=null; try{ localStorage.removeItem(SESS); }catch{} }
+}
+function sair(){ sessao=null; EU=null; try{ localStorage.removeItem(SESS); }catch{} mostrarConta(); if(window.reabrirJogo) window.reabrirJogo(); }
+const linkLogin=()=>`${CFG.api}/login?de=${encodeURIComponent(location.href.split('#')[0])}`;
+function mostrarConta(){
+  const c=$('#conta'); if(!CFG.api){ c.hidden=true; return; } c.hidden=false;
+  c.innerHTML=EU?`<img src="${esc(EU.avatar)}" alt=""><span>${esc(EU.nome)}</span><button type="button" id="sair" title="Sair">Sair</button>`
+    :`<a href="${esc(linkLogin())}">Entrar com a Steam</a>`;
+  const b=$('#sair'); if(b) b.onclick=sair;
+}
 let chaveMarcas='biblioteca-marcas', store={};
 function lerMarcas(){ try{ store=JSON.parse(localStorage.getItem(chaveMarcas)||'{}')||{}; }catch{ store={}; } }
 const save=()=>{ try{ localStorage.setItem(chaveMarcas,JSON.stringify(store)); }catch{} };
@@ -23,8 +44,8 @@ function capaFalhou(img){
   img.replaceWith(Object.assign(document.createElement('div'),{className:'nome-sem-capa',textContent:img.alt||'Sem capa'}));
 }
 
-async function getJSON(u){
-  const r=await fetch(u);
+async function getJSON(u,opt){
+  const r=await fetch(u,opt);
   if(!r.ok){ const e=new Error('HTTP '+r.status); e.dados=await r.json().catch(()=>null); throw e; }
   return r.json();
 }
@@ -44,6 +65,14 @@ async function carregar(){
   CAT=Object.fromEntries(CATS.map((c,i)=>[c[0],{nome:c[1],desc:c[2],ord:i,cor:CORES[c[0]]||'#888'}]));
 
   let lista=null, perfil=null; const avisos=[];
+  if(loginFalhou) avisos.push({erro:true,t:'Não deu pra entrar com a Steam. Tenta de novo.'});
+  if(CFG.api){
+    const [, medias]=await Promise.all([carregarEu(), getJSON(`${CFG.api}/notas/medias`).catch(()=>({}))]);
+    MEDIAS=medias||{};
+  }
+  if(comumPedido){
+    if(await carregarComum(banco,apelidos,avisos)){ return montar(fr,avisos); }
+  }
   if(CFG.api && (perfilPedido||CFG.dono)){
     try{
       const d=await getJSON(`${CFG.api}/biblioteca?perfil=${encodeURIComponent(perfilPedido||CFG.dono)}`);
@@ -73,9 +102,46 @@ async function carregar(){
     if(AO_VIVO){ j.jog=g.h||0; j.ult=g.u||0; }
     JOGOS.push(j);
   }
+  if(perfil && CFG.api){
+    PERFIL=perfil;
+    NOTAS_PERFIL=await getJSON(`${CFG.api}/notas/perfil?steamid=${perfil.id}`).catch(()=>({}));
+  }
+  return montar(fr,avisos);
+}
+
+// Junta várias bibliotecas e deixa só os jogos que todo mundo tem
+async function carregarComum(banco,apelidos,avisos){
+  const pedidos=comumPedido.split(',').map(s=>s.trim()).filter(Boolean).slice(0,5);
+  if(!CFG.api){ avisos.push({erro:true,t:'"Jogos em comum" ainda não está ligado neste site.'}); return false; }
+  if(pedidos.length<2){ avisos.push({erro:true,t:'Coloque pelo menos dois perfis pra ver os jogos em comum.'}); return false; }
+  const res=await Promise.all(pedidos.map(p=>getJSON(`${CFG.api}/biblioteca?perfil=${encodeURIComponent(p)}`).then(d=>({d}),e=>({p,msg:e.dados?.msg||'Não consegui abrir esse perfil.'}))));
+  const falhas=res.filter(r=>!r.d);
+  falhas.forEach(f=>avisos.push({erro:true,t:`"${f.p}": ${f.msg}`}));
+  const ok=res.filter(r=>r.d).map(r=>r.d);
+  if(ok.length<2){ $('#comumbox').hidden=false; return false; }
+  const mapas=ok.map(d=>{ const m=new Map(); d.jogos.forEach(g=>m.set(+(apelidos[g.id]||g.id),g)); return m; });
+  for(const [id,g] of mapas[0]){
+    if(!mapas.every(m=>m.has(id))) continue;
+    const b=banco[id]; const j=b?{...b}:basico(g);
+    j.horasPor=ok.map((d,i)=>({nome:d.perfil.nome,h:mapas[i].get(id).h||0}));
+    j.jog=j.horasPor.reduce((s,x)=>s+x.h,0); j.ult=Math.max(...ok.map((d,i)=>mapas[i].get(id).u||0));
+    JOGOS.push(j);
+  }
+  AO_VIVO=true; COMUM=ok.map(d=>d.perfil);
+  const nomes=COMUM.map(p=>p.nome); const lista=nomes.slice(0,-1).join(', ')+' e '+nomes.at(-1);
+  $('#titulo').textContent='Jogos em comum'; document.title=`Em comum: ${lista}`;
+  $('#minha').hidden=false;
+  const coop=JOGOS.filter(j=>j.coop||j.multi).length;
+  avisos.unshift({t:`${JOGOS.length} jogos que ${lista} têm. ${coop} deles têm coop ou multiplayer. Use os filtros "Coop" e "Multiplayer" pra achar o que jogar junto. Em "Mais jogados", a soma das horas de todo mundo conta.`});
+  chaveMarcas='biblioteca-marcas'; lerMarcas();
+  return true;
+}
+
+function montar(fr,avisos){
   const semCap=JOGOS.filter(j=>j.basico).length;
   if(semCap) avisos.push({t:`${semCap} ${semCap>1?'jogos ainda estão':'jogo ainda está'} sem capricho. Já dá pra abrir e ver trailer, imagens e a descrição da Steam. O texto explicando o jogo, o tempo pra zerar e as DLCs chegam quando o Claude caprichar.`});
   window._avisos=avisos;
+  mostrarConta();
 
   const _n=s=>(s||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,''); const FRPOS={};
   Object.values(fr||{}).forEach(f=>f.jogos.forEach((g,i)=>{ if(g[2]) FRPOS[_n(g[2])]=i; }));
@@ -92,6 +158,8 @@ async function carregar(){
     F.push(['Meu progresso','Nunca joguei',j=>!j.jog,'m3']);
     $('#sort').insertAdjacentHTML('beforeend','<option value="jogados">Mais jogados</option><option value="recentes">Jogados recentemente</option>');
   }
+  if(Object.keys(NOTAS_PERFIL).length) $('#sort').insertAdjacentHTML('beforeend',`<option value="nota">Notas de ${esc(PERFIL.nome)}</option>`);
+  if(Object.keys(MEDIAS).length) $('#sort').insertAdjacentHTML('beforeend','<option value="galera">Nota da galera</option>');
   let html='',grupo=''; F.forEach((f,i)=>{ if(f[0]!==grupo){ if(grupo) html+='</div>'; grupo=f[0]; html+=`<div class="fgroup"><span>${grupo}</span>`; } html+=`<button class="chip" data-i="${i}">${f[1]}</button>`; });
   $('#filters').innerHTML=html+'</div>';
 
@@ -115,7 +183,9 @@ function card(j,mostrarCat){
   if(j.basico) pills.push('<span class="pill novo" title="Ainda sem o texto detalhado">sem capricho</span>');
   else pills.push(`<span class="pill h" title="${esc(j.horas)}">⏱ ${esc(horasCurto(j.horas))}</span>`);
   pills.push(mcPill(j.mc,j.mcAprox));
-  if(AO_VIVO) pills.push(`<span class="pill play" title="Seu tempo de jogo na Steam">🎮 ${jogadas(j.jog).replace(' jogados','').replace(' jogadas','')}</span>`);
+  if(NOTAS_PERFIL[j.id]) pills.push(`<span class="pill nota" title="Nota de ${esc(PERFIL.nome)}">★ ${NOTAS_PERFIL[j.id]}</span>`);
+  else if(MEDIAS[j.id]) pills.push(`<span class="pill galera" title="Média da galera (${MEDIAS[j.id][1]} ${MEDIAS[j.id][1]>1?'notas':'nota'})">👥 ${MEDIAS[j.id][0]}</span>`);
+  if(AO_VIVO) pills.push(`<span class="pill play" title="${COMUM?'Soma das horas de todo mundo':'Tempo de jogo na Steam'}">🎮 ${jogadas(j.jog).replace(' jogados','').replace(' jogadas','')}</span>`);
   return `<article class="card" id="j${j.id}" style="--c:${c.cor}" tabindex="0">
   <div class="poster">
     <img class="${/-wide|header\.jpg/.test(img)?'wide':''}" loading="lazy" src="${esc(img)}" alt="${esc(j.nome)}" data-id="${j.id}" onerror="capaFalhou(this)">
@@ -129,7 +199,7 @@ function card(j,mostrarCat){
 function render(){
   const list=JOGOS.filter(pass); const sort=$('#sort').value;
   const by={nome:(a,b)=>a.nome.localeCompare(b.nome),mc:(a,b)=>(b.mc??-1)-(a.mc??-1),curto:(a,b)=>(a.hn??9e9)-(b.hn??9e9),
-    longo:(a,b)=>((b.hn===Infinity?-1:b.hn??-1)-(a.hn===Infinity?-1:a.hn??-1)),jogados:(a,b)=>(b.jog||0)-(a.jog||0),recentes:(a,b)=>(b.ult||0)-(a.ult||0)};
+    longo:(a,b)=>((b.hn===Infinity?-1:b.hn??-1)-(a.hn===Infinity?-1:a.hn??-1)),jogados:(a,b)=>(b.jog||0)-(a.jog||0),nota:(a,b)=>(NOTAS_PERFIL[b.id]||0)-(NOTAS_PERFIL[a.id]||0),galera:(a,b)=>((MEDIAS[b.id]||[0])[0])-((MEDIAS[a.id]||[0])[0]),recentes:(a,b)=>(b.ult||0)-(a.ult||0)};
   const zer=JOGOS.filter(j=>store[j.id]==='z').length;
   $('#count').textContent=`${list.length} de ${JOGOS.length} jogos · ${zer} zerados`;
   const all=JOGOS.filter(j=>{const c=catSel;catSel=null;const r=pass(j);catSel=c;return r;});
@@ -153,3 +223,54 @@ $('#perfilbox').onsubmit=e=>{ e.preventDefault(); const v=$('#perfil').value.tri
 document.addEventListener('click',e=>{const b=e.target.closest('.acts button,.btns button'); if(!b) return; e.stopPropagation(); const id=b.dataset.id,a=b.dataset.a; store[id]=store[id]===a?undefined:a; if(!store[id]) delete store[id]; save(); render();},true);
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.classList.contains('card')) e.target.click(); });
 carregar().catch(e=>{ console.error(e); $('#main').innerHTML='<div class="aviso erro">Não consegui carregar a biblioteca. Recarregue a página.</div>'; });
+
+// ---------- Notas da galera (dentro da janela do jogo) ----------
+const corNota=n=>n>=8?'g':n>=5?'m':'b';
+function blocoHorasPor(j){
+  if(!j.horasPor) return '';
+  return `<div class="stat big"><b>🎮 Tempo de cada um</b><div class="hp">${j.horasPor.map(x=>`<span><b>${esc(x.nome)}</b> ${jogadas(x.h)}</span>`).join('')}</div></div>`;
+}
+async function montarNotas(j){
+  const box=document.getElementById('notasbox'); if(!box||!CFG.api) return;
+  box.innerHTML='<h3>Notas da galera</h3><p class="nt-vazio">Carregando notas…</p>';
+  let d={media:null,total:0,notas:[]};
+  try{ d=await getJSON(`${CFG.api}/notas?appid=${j.id}`); }catch{}
+  if(document.getElementById('notasbox')!==box) return;
+  const minha=EU&&d.notas.find(n=>n.id===EU.id);
+  const lista=d.notas.map(n=>`<li><img src="${esc(n.avatar)}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(n.nome||'Jogador')}</b><small>${esc(n.data)}</small>${n.texto?`<p>${esc(n.texto)}</p>`:''}</div><span class="nt-n ${corNota(n.nota)}">${n.nota}</span></li>`).join('');
+  const form=EU
+    ?`<div class="nt-form"><div class="nt-lbl">${minha?'Sua nota (dá pra mudar)':'Dê sua nota'}</div>
+      <div class="nt-esc">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" data-n="${n}" class="${minha?.nota===n?'on':''}">${n}</button>`).join('')}</div>
+      <textarea maxlength="280" rows="2" placeholder="Comentário curto (opcional): vale a pena? jogou com quem?">${esc(minha?.texto||'')}</textarea>
+      <div class="nt-bts"><button type="button" class="mbtn prim" data-salvar>Salvar nota</button>${minha?'<button type="button" class="mbtn" data-tirar>Tirar minha nota</button>':''}<span class="nt-msg"></span></div></div>`
+    :`<a class="mbtn" href="${esc(linkLogin())}">Entrar com a Steam pra dar nota</a>`;
+  box.innerHTML=`<h3>Notas da galera ${d.media!=null?`<span class="nt-media">média ${d.media} · ${d.total} ${d.total>1?'notas':'nota'}</span>`:''}</h3>${form}
+    ${lista?`<ul class="nt-lista">${lista}</ul>`:'<p class="nt-vazio">Ninguém deu nota ainda.</p>'}`;
+  let escolhida=minha?.nota||0;
+  box.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{ escolhida=+b.dataset.n; box.querySelectorAll('[data-n]').forEach(x=>x.classList.toggle('on',+x.dataset.n===escolhida)); });
+  const enviar=async nota=>{
+    const msg=box.querySelector('.nt-msg');
+    if(nota&&!escolhida){ msg.textContent='Escolha uma nota de 1 a 10.'; return; }
+    msg.textContent='Salvando…';
+    try{
+      await getJSON(`${CFG.api}/nota`,{method:'POST',headers:{...auth(),'Content-Type':'application/json'},body:JSON.stringify({appid:j.id,nota,texto:box.querySelector('textarea').value})});
+      if(PERFIL&&EU&&PERFIL.id===EU.id){ if(nota) NOTAS_PERFIL[j.id]=nota; else delete NOTAS_PERFIL[j.id]; }
+      MEDIAS=await getJSON(`${CFG.api}/notas/medias?t=${Date.now()}`).catch(()=>MEDIAS);
+      render(); montarNotas(j);
+    }catch(e){ msg.textContent=e.dados?.msg||'Não consegui salvar. Tenta de novo.'; }
+  };
+  const s=box.querySelector('[data-salvar]'); if(s) s.onclick=()=>enviar(escolhida);
+  const t=box.querySelector('[data-tirar]'); if(t) t.onclick=()=>enviar(0);
+}
+
+// ---------- Formulário de "Jogos em comum" ----------
+$('#bcomum').onclick=()=>{
+  const b=$('#comumbox'); b.hidden=!b.hidden; $('#perfilbox').hidden=true;
+  if(!b.hidden){ const i=b.querySelectorAll('input'); if(!i[0].value) i[0].value=(EU?.id||PERFIL?.id||CFG.dono||''); i[1].focus(); }
+};
+$('#comumbox').onsubmit=e=>{
+  e.preventDefault();
+  const v=[...$('#comumbox').querySelectorAll('input')].map(i=>i.value.trim().replace(/,/g,'')).filter(Boolean);
+  if(v.length<2){ $('#comumbox small').textContent='Coloque pelo menos dois perfis.'; return; }
+  location.href='?comum='+v.map(encodeURIComponent).join(',');
+};

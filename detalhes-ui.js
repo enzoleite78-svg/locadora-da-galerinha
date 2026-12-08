@@ -78,6 +78,25 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13.5px}
 .about h1,.about h2{font-size:16px;color:var(--text)}
 .req{font-size:13.5px;color:var(--soft)}.req ul{padding-left:18px}
 .steamq{color:var(--muted);font-style:italic;font-size:14px;margin-top:8px}
+.hp{display:flex;flex-wrap:wrap;gap:6px 18px}.hp b{display:inline;font-size:14px;text-transform:none;letter-spacing:0;color:var(--text);margin:0}
+.nt-media{font-weight:500;font-size:13px;color:var(--muted);margin-left:4px}
+.nt-form{background:var(--surface2);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.nt-lbl{font-size:13px;color:var(--muted);margin-bottom:8px}
+.nt-esc{display:flex;gap:6px;flex-wrap:wrap}
+.nt-esc button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--soft);font-weight:700;cursor:pointer}
+.nt-esc button:hover{border-color:var(--c);color:var(--text)}
+.nt-esc button.on{background:var(--c);border-color:var(--c);color:#0d1014}
+.nt-form textarea{width:100%;margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:9px 12px;font:inherit;font-size:14px;resize:vertical}
+.nt-bts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.nt-msg{font-size:13px;color:var(--muted)}
+.nt-lista{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.nt-lista li{display:flex;gap:12px;align-items:flex-start;background:var(--surface2);border-radius:12px;padding:10px 12px}
+.nt-lista img{width:36px;height:36px;border-radius:50%;flex:none}
+.nt-lista div{flex:1;min-width:0}.nt-lista b{font-size:14px}.nt-lista small{color:var(--muted);margin-left:8px;font-size:12px}
+.nt-lista p{margin:3px 0 0;font-size:14px;color:var(--soft);overflow-wrap:anywhere}
+.nt-n{flex:none;min-width:34px;text-align:center;border-radius:9px;padding:4px 6px;font-weight:800;color:#0d1014}
+.nt-n.g{background:var(--good)}.nt-n.m{background:var(--mid)}.nt-n.b{background:var(--bad)}
+.nt-vazio{color:var(--muted);font-size:14px}
 #zoom{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
 #zoom img{max-width:95vw;max-height:92vh;border-radius:10px}
 @media(max-width:700px){.mhero{grid-template-columns:1fr;padding:22px}.mcover{width:120px}.mhero h2{font-size:24px}.mbody{padding:4px 18px 26px}}
@@ -192,7 +211,9 @@ function abrirBasico(j,e){
       ${e.achiev?`<div class="stat"><b>Conquistas</b><div>${esc(e.achiev)}</div></div>`:''}
       ${e.controle?`<div class="stat"><b>Controle</b><div>${ctrl}</div></div>`:''}
       ${e.dlcQtd?`<div class="stat"><b>DLCs na Steam</b><div>${esc(e.dlcQtd)}</div></div>`:''}
+      ${blocoHorasPor(j)}
     </div>
+    <div id="notasbox"></div>
     <h3>Trailer</h3>
     <div id="vbox">${playerSteam(j,e.trailers,0)}</div>
     ${e.trailers&&e.trailers.length>1?`<div class="vlist">${e.trailers.map((v,i)=>`<button data-sv="${i}" class="${i?'':'on'}" title="${esc(v.t)}">${esc(v.t)}</button>`).join('')}</div>`:''}
@@ -212,7 +233,7 @@ async function abrir(id,push=true){
   if(atual!==j.id) return;
   if(j.basico){
     M.innerHTML=abrirBasico(j,e); M._tr=e.trailers; M._j=j;
-    M.hidden=false; document.body.style.overflow='hidden'; M.scrollTop=0; return;
+    M.hidden=false; document.body.style.overflow='hidden'; M.scrollTop=0; montarNotas(j); return;
   }
   const st=store[j.id];
   const ctrl=e.controle==='full'?'Suporte completo':e.controle==='partial'?'Suporte parcial':'Teclado e mouse';
@@ -244,8 +265,10 @@ async function abrir(id,push=true){
       <div class="stat"><b>Gêneros (Steam)</b><div>${esc(j.generos.join(', ')||'—')}</div></div>
       ${e.achiev?`<div class="stat"><b>Conquistas</b><div>${e.achiev}</div></div>`:''}
       ${e.controle?`<div class="stat"><b>Controle</b><div>${ctrl}</div></div>`:''}
+      ${blocoHorasPor(j)}
     </div>
     ${j.obs?`<div class="note"><b>Bom saber:</b> ${esc(j.obs)}</div>`:''}
+    <div id="notasbox"></div>
     <h3>Trailer</h3>
     <div id="vbox">${player(j,e.yt,0)}</div>
     ${e.yt&&e.yt.length>1?`<div class="vlist">${e.yt.map((v,i)=>`<button data-v="${i}" class="${i?'':'on'}" title="${esc(v.t)}">${esc(v.t)}</button>`).join('')}<a href="https://www.youtube.com/results?search_query=${encodeURIComponent((j.steam||j.nome)+' trailer')}" target="_blank">mais no YouTube ↗</a></div>`:''}
@@ -257,9 +280,10 @@ async function abrir(id,push=true){
   </div></div>`;
   M._yt=e.yt; M._j=j;
   M.hidden=false; document.body.style.overflow='hidden'; M.scrollTop=0;
+  montarNotas(j);
 }
 function fechar(push=true){ atual=null; M.hidden=true; M.innerHTML=''; document.body.style.overflow=''; if(push&&location.hash.startsWith('#jogo-')) history.pushState({},'',location.pathname+location.search); }
-window.reabrirJogo=()=>{ if(atual&&!M.hidden){ const y=M.scrollTop; abrir(atual,false); M.scrollTop=y; } };
+window.reabrirJogo=async()=>{ if(atual&&!M.hidden){ const y=M.scrollTop; await abrir(atual,false); M.scrollTop=y; } };
 M.addEventListener('click',ev=>{
   if(ev.target===M||ev.target.closest('.mclose')) return fechar();
   const p=ev.target.closest('[data-play]'); if(p) return tocar(p.dataset.play);

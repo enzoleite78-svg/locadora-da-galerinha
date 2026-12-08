@@ -14,6 +14,8 @@ Mostra a biblioteca da Steam de qualquer perfil público (`?perfil=link-ou-nome`
   - `db/apelidos.json`: `{ "appid que a Steam devolve": appid do banco }`, pra quando o mesmo jogo tem dois ids.
 - **Porteiro** (`servidor/`, um Cloudflare Worker): guarda a chave da Steam, lê bibliotecas, entrega dados básicos
   (`/jogo/<appid>`) e mantém a **fila** dos jogos ainda sem capricho (banco D1). A fila guarda só o jogo e quantas pessoas o têm.
+- **Entrar com a Steam e notas:** login pelo OpenID da Steam (`/login`), notas de 1 a 10 com comentário curto (`/nota`, `/notas`), média da galera (`/notas/medias`). Ficam no D1 nas tabelas `usuarios` e `notas`.
+- **Jogos em comum:** `?comum=perfil1,perfil2,...` (até 5) mostra só os jogos que todos têm.
 - Jogos fora do banco aparecem no estilo "Ainda sem capricho", com trailer, imagens e descrição da própria Steam.
 
 ## Caprichar nos jogos da fila (passo a passo pro Claude)
@@ -44,12 +46,12 @@ O pedido é algo como: "capricha nos jogos que não foram caprichados".
 3. `node ferramentas/gravar.mjs --teste` só confere. Depois, `node ferramentas/gravar.mjs` grava no banco,
    publica no GitHub e tira os jogos da fila.
 
-Os segredos (endereço do porteiro e senha da fila) ficam fora do repositório, em `%LOCALAPPDATA%\BibliotecaJogos\segredos.json`.
+Os segredos (endereço do porteiro e senha da fila) ficam fora do repositório, em `Documentos\BibliotecaJogos\segredos.json`.
 
 ## Publicar o porteiro (uma vez)
 
 Rodar dentro de `servidor/`:
 `npx wrangler login`, `npx wrangler d1 create biblioteca-fila` (colocar o id no wrangler.toml),
 `npx wrangler d1 execute biblioteca-fila --remote --file=schema.sql`,
-`npx wrangler secret put STEAM_KEY`, `npx wrangler secret put ADMIN` e `npx wrangler deploy`.
+`npx wrangler secret put STEAM_KEY`, `npx wrangler secret put ADMIN`, `npx wrangler secret put SESSAO` (texto aleatório longo, assina o login) e `npx wrangler deploy`.
 Depois, colocar o endereço em `config.js` (`api`).

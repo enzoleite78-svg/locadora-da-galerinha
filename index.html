@@ -88,7 +88,21 @@ section{margin-top:30px}
 .bperfil{background:var(--surface);border:1px solid var(--line);color:var(--soft);border-radius:999px;padding:9px 14px;cursor:pointer;white-space:nowrap}
 .bperfil:hover{border-color:#3a4658;color:var(--text)}
 #perfilbox{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 28px 14px}
-#perfilbox[hidden]{display:none}
+#perfilbox[hidden],#comumbox[hidden]{display:none}
+#comumbox{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 28px 14px}
+#comumbox input{flex:1 1 180px;max-width:260px;background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:9px 16px;outline:none}
+#comumbox input:focus{border-color:#3a4658}
+#comumbox button{background:var(--text);color:#0d1014;border:0;border-radius:999px;padding:9px 16px;font-weight:600;cursor:pointer}
+#comumbox small{width:100%;color:var(--muted);font-size:12.5px}
+#conta{display:flex;align-items:center;gap:8px;white-space:nowrap}
+#conta[hidden]{display:none}
+#conta a{background:#171d25;border:1px solid #2c3a4c;color:#cfe4ff;border-radius:999px;padding:9px 14px;text-decoration:none;font-size:14px}
+#conta a:hover{border-color:#4a6a8f}
+#conta img{width:30px;height:30px;border-radius:50%}
+#conta span{font-size:14px;color:var(--soft);max-width:120px;overflow:hidden;text-overflow:ellipsis}
+#conta button{background:transparent;border:0;color:var(--muted);cursor:pointer;font-size:12.5px;text-decoration:underline}
+.pill.nota{background:#3a2f12;color:#ffd979}
+.pill.galera{background:#1c2a3a;color:#a9d1ff}
 #perfilbox input{flex:1;min-width:220px;max-width:560px;background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:9px 16px;outline:none}
 #perfilbox input:focus{border-color:#3a4658}
 #perfilbox button{background:var(--text);color:#0d1014;border:0;border-radius:999px;padding:9px 16px;font-weight:600;cursor:pointer}
@@ -99,7 +113,7 @@ section{margin-top:30px}
 .pill.play{background:var(--surface2);color:var(--accent);font-weight:500}
 .pill.novo{background:var(--surface2);color:var(--muted);font-weight:500}
 .poster .nome-sem-capa{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:14px;font-weight:700;color:var(--soft);background:linear-gradient(160deg,#1e2531,#12161c)}
-@media (max-width:900px){.layout{grid-template-columns:1fr}nav{display:none}.top{flex-wrap:wrap;padding:12px 16px}.filters{padding:0 16px 10px;gap:10px}main{padding:8px 16px 60px}.brand{min-width:0}}
+@media (max-width:900px){header{position:static}.search{flex-basis:100%;order:3;max-width:none}.layout{grid-template-columns:1fr}nav{display:none}.top{flex-wrap:wrap;padding:12px 16px}.filters{padding:0 16px 10px;gap:10px}main{padding:8px 16px 60px}.brand{min-width:0}}
 @media (max-width:520px){.grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:16px 12px}.acts{opacity:1}}
 </style>
 </head>
@@ -115,9 +129,12 @@ section{margin-top:30px}
       <option value="curto">Mais curto</option>
       <option value="longo">Mais longo</option>
     </select>
+    <button class="bperfil" id="bcomum" type="button">Jogos em comum</button>
     <button class="bperfil" id="trocar" type="button">Ver outra biblioteca</button>
+    <div id="conta" hidden></div>
   </div>
   <form id="perfilbox" hidden><input id="perfil" placeholder="Link do perfil da Steam, nome do perfil ou ID" autocomplete="off"><button>Ver jogos</button><a href="./" id="minha">Voltar pra minha</a><small>Ex.: steamcommunity.com/id/seunome. O perfil precisa deixar os detalhes de jogos como públicos.</small></form>
+  <form id="comumbox" hidden><input placeholder="Você (link ou nome do perfil)" autocomplete="off"><input placeholder="Amigo 1" autocomplete="off"><input placeholder="Amigo 2 (opcional)" autocomplete="off"><input placeholder="Amigo 3 (opcional)" autocomplete="off"><button>Ver em comum</button><small>Mostra só os jogos que todo mundo tem. Os perfis precisam deixar os detalhes de jogos como públicos.</small></form>
   <div class="filters" id="filters"></div>
 </header>
 <div class="layout">

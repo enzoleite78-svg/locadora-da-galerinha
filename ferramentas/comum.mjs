@@ -8,7 +8,7 @@ export const lerJSON = (f, padrao) => fs.existsSync(f) ? JSON.parse(fs.readFileS
 export const gravarJSON = (f, o, bonito) => fs.writeFileSync(f, JSON.stringify(o, null, bonito ? 1 : 0));
 export const db = f => path.join(REPO, 'db', f);
 
-// Segredos ficam FORA do repositório: %LOCALAPPDATA%\BibliotecaJogos\segredos.json  {"api": "...", "admin": "..."}
+// Segredos ficam FORA do repositório: Documentos\BibliotecaJogos\segredos.json  {"api": "...", "admin": "..."}
 export function segredos() {
   const f = path.join(REPO, '..', 'segredos.json');
   const s = lerJSON(f, null);
