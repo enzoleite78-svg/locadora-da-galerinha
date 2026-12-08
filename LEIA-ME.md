@@ -1,6 +1,6 @@
 # Locadora da Galerinha (biblioteca de jogos)
 
-Site: https://enzoleite78-svg.github.io/minha-biblioteca/
+Site: https://enzoleite78-svg.github.io/locadora-da-galerinha/
 Mostra a biblioteca da Steam de qualquer perfil público (`?perfil=link-ou-nome`), organizada por estilo de jogo.
 
 ## Como funciona
