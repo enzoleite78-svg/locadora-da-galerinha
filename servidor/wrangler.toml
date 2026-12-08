@@ -1,0 +1,15 @@
+name = "biblioteca-steam"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+SITE = "https://enzoleite78-svg.github.io/minha-biblioteca"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "biblioteca-fila"
+database_id = "COLOCAR_DEPOIS"
+
+# Segredos (nunca ficam neste arquivo):
+#   STEAM_KEY -> chave da API da Steam
+#   ADMIN     -> senha usada pelas ferramentas de capricho pra ler/limpar a fila

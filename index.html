@@ -81,6 +81,24 @@ section{margin-top:30px}
 .tag.mc{color:#0d1014;font-weight:700}.tag.mc.g{background:var(--good)}.tag.mc.m{background:var(--mid)}.tag.mc.b{background:var(--bad)}
 .tag.t-AAA{background:#2e2547;color:#d9ccff}.tag.t-AA{background:#1e3249;color:#cfe4ff}.tag.t-Indie{background:#1d3a2c;color:#c9f0d9}
 
+/* Perfil / avisos */
+.brand{flex-direction:row;align-items:center;gap:11px}
+.brand>div{display:flex;flex-direction:column;min-width:0}
+.brand img{width:40px;height:40px;border-radius:10px;flex:none}
+.bperfil{background:var(--surface);border:1px solid var(--line);color:var(--soft);border-radius:999px;padding:9px 14px;cursor:pointer;white-space:nowrap}
+.bperfil:hover{border-color:#3a4658;color:var(--text)}
+#perfilbox{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 28px 14px}
+#perfilbox[hidden]{display:none}
+#perfilbox input{flex:1;min-width:220px;max-width:560px;background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:9px 16px;outline:none}
+#perfilbox input:focus{border-color:#3a4658}
+#perfilbox button{background:var(--text);color:#0d1014;border:0;border-radius:999px;padding:9px 16px;font-weight:600;cursor:pointer}
+#perfilbox a{color:var(--accent);font-size:13.5px}
+#perfilbox small{width:100%;color:var(--muted);font-size:12.5px}
+.aviso{margin-top:20px;background:var(--surface2);border-radius:12px;padding:12px 16px;color:var(--soft);font-size:14px}
+.aviso.erro{background:color-mix(in srgb,var(--bad) 13%,var(--surface2));color:var(--text)}
+.pill.play{background:var(--surface2);color:var(--accent);font-weight:500}
+.pill.novo{background:var(--surface2);color:var(--muted);font-weight:500}
+.poster .nome-sem-capa{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:14px;font-weight:700;color:var(--soft);background:linear-gradient(160deg,#1e2531,#12161c)}
 @media (max-width:900px){.layout{grid-template-columns:1fr}nav{display:none}.top{flex-wrap:wrap;padding:12px 16px}.filters{padding:0 16px 10px;gap:10px}main{padding:8px 16px 60px}.brand{min-width:0}}
 @media (max-width:520px){.grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:16px 12px}.acts{opacity:1}}
 </style>
@@ -88,7 +106,7 @@ section{margin-top:30px}
 <body>
 <header>
   <div class="top">
-    <div class="brand"><b>Minha Biblioteca</b><small id="count"></small></div>
+    <div class="brand"><img id="avatar" alt="" hidden><div><b id="titulo">Minha Biblioteca</b><small id="count"></small></div></div>
     <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="q" placeholder="Buscar jogo, empresa, série, estilo..."></label>
     <select id="sort" title="Ordenar">
       <option value="cat">Por estilo</option>
@@ -97,7 +115,9 @@ section{margin-top:30px}
       <option value="curto">Mais curto</option>
       <option value="longo">Mais longo</option>
     </select>
+    <button class="bperfil" id="trocar" type="button">Ver outra biblioteca</button>
   </div>
+  <form id="perfilbox" hidden><input id="perfil" placeholder="Link do perfil da Steam, nome do perfil ou ID" autocomplete="off"><button>Ver jogos</button><a href="./" id="minha">Voltar pra minha</a><small>Ex.: steamcommunity.com/id/seunome. O perfil precisa deixar os detalhes de jogos como públicos.</small></form>
   <div class="filters" id="filters"></div>
 </header>
 <div class="layout">
@@ -105,73 +125,7 @@ section{margin-top:30px}
   <main id="main"></main>
 </div>
 <div id="modal" hidden></div>
-<script src="dados.js"></script>
-<script src="detalhes.js"></script>
-<script>
-const $=s=>document.querySelector(s);
-const store=JSON.parse(localStorage.getItem('biblioteca-marcas')||'{}');
-const save=()=>localStorage.setItem('biblioteca-marcas',JSON.stringify(store));
-// Cor de cada estilo de jogo
-const CORES={crime:'#f2705c',rpgaberto:'#b794f6',aventura:'#f5a54a',tiro:'#ff8a4c',souls:'#a8b3c4',horror:'#e5484d',narrativa:'#e58fd6',puzzle:'#3dd6e0',indie:'#f78fb3',metroid:'#8f9cff',plataforma:'#5fb0ff',rogue:'#ff6f91',arpg:'#d9a441',surv3d:'#8fd14f',sandbox2d:'#b6e05a',fazenda:'#4fd18b',rpgindie:'#d6a4ff',estrategia:'#f2c94c',simtrab:'#4cc3f0',simcorrida:'#2fa8e0',arcade:'#4f8df7',drift:'#7b7ff2',coopterror:'#d94a6a',party:'#ffd166',online:'#ff5d73',luta:'#ff4d4d',mmo:'#9b7bff',lego:'#f7d23e',casual:'#3fd1b0',software:'#7d8796'};
-const CAT=Object.fromEntries(CATS.map((c,i)=>[c[0],{nome:c[1],desc:c[2],ord:i,cor:CORES[c[0]]||'#888'}]));
-const semAcento=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-function horasNum(h){ if(!h||/^sem fim|^—/i.test(h.trim())) return Infinity; const m=h.match(/(\d+(?:[.,]\d+)?)/); return m?parseFloat(m[1].replace(',','.')):null; }
-function horasCurto(h){ if(!h) return '—'; if(/^sem fim/i.test(h.trim())) return '∞ Sem fim'; const m=h.match(/~?\d+(?:[–-]\d+)?h\+?/); return m?m[0]:(h.includes('?')?'?':'—'); }
-const _n=s=>(s||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,''); const FRPOS={}; Object.values(window.FR||{}).forEach(f=>f.jogos.forEach((g,i)=>{ if(g[2]) FRPOS[_n(g[2])]=i; }));
-JOGOS.forEach(j=>{ j.fr=FRPOS[_n(j.nome)]??(1000+j.ord/1e8); j.hn=horasNum(j.horas); j.busca=semAcento([j.nome,j.steam,j.serie,j.dev.join(' '),j.pub.join(' '),CAT[j.cat].nome,j.generos.join(' '),j.pasta,j.oque].join(' ')); });
-const F=[
- ['Porte','AAA',j=>j.porte==='AAA','porte'],['Porte','AA',j=>j.porte==='AA','porte'],['Porte','Indie',j=>j.porte==='Indie','porte'],
- ['Duração','Até 10h',j=>j.hn!=null&&j.hn<=10,'dur'],['Duração','10–30h',j=>j.hn>10&&j.hn<=30,'dur'],['Duração','30h+',j=>j.hn>30&&j.hn!==Infinity,'dur'],['Duração','Sem fim',j=>j.hn===Infinity,'dur'],
- ['Tipo','Coop',j=>j.coop,'x2'],['Tipo','Multiplayer',j=>j.multi,'x3'],['Tipo','Tem DLC',j=>j.dlc.length>0,'x1'],['Tipo','PT-BR',j=>j.ptbr,'x4'],['Tipo','Nota 85+',j=>j.mc>=85,'x5'],
- ['Meu progresso','✓ Zerados',j=>store[j.id]==='z','m'],['Meu progresso','★ Quero jogar',j=>store[j.id]==='w','m'],['Meu progresso','Não zerados',j=>store[j.id]!=='z','m2']
-];
-const on=new Set(); let catSel=null;
-(()=>{ let html='',g=''; F.forEach((f,i)=>{ if(f[0]!==g){ if(g) html+='</div>'; g=f[0]; html+=`<div class="fgroup"><span>${g}</span>`; } html+=`<button class="chip" data-i="${i}">${f[1]}</button>`; }); $('#filters').innerHTML=html+'</div>'; })();
-$('#filters').onclick=e=>{const c=e.target.closest('.chip'); if(!c) return; const i=+c.dataset.i; on.has(i)?on.delete(i):on.add(i); c.classList.toggle('on'); render();};
-$('#q').oninput=render; $('#sort').onchange=render;
-function pass(j){
-  const q=semAcento($('#q').value.trim());
-  if(q && !q.split(/\s+/).every(w=>j.busca.includes(w))) return false;
-  if(catSel && j.cat!==catSel) return false;
-  const groups={}; for(const i of on){ (groups[F[i][3]]=groups[F[i][3]]||[]).push(F[i][2]); }
-  return Object.values(groups).every(fs=>fs.some(f=>f(j)));
-}
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function mcTag(v,a){ if(v==null) return '<span class="tag" title="Sem nota no Metacritic">Metacritic: —</span>'; const k=v>=75?'g':v>=50?'m':'b'; return `<span class="tag mc ${k}" title="Nota no Metacritic${a?' (aproximada)':''}">Metacritic ${a?'≈':''}${v}</span>`; }
-function mcPill(v,a){ if(v==null) return ''; const k=v>=75?'g':v>=50?'m':'b'; return `<span class="pill mc ${k}" title="Metacritic${a?' (aproximada)':''}">${a?'≈':''}${v}</span>`; }
-function card(j,mostrarCat){
-  const img=j.cover||j.header; const st=store[j.id]; const c=CAT[j.cat];
-  return `<article class="card" id="j${j.id}" style="--c:${c.cor}" tabindex="0">
-  <div class="poster">
-    <img class="${/-wide/.test(img)?'wide':''}" loading="lazy" src="${img}" alt="" onerror="this.onerror=null;this.src='${j.header}';this.classList.add('wide')">
-    ${st==='z'?'<span class="badge-z">✓ Zerado</span>':st==='w'?'<span class="badge-w">★ Quero jogar</span>':''}
-    <div class="acts"><button class="${st==='z'?'on':''}" data-a="z" data-id="${j.id}" title="Marcar como zerado">✓</button><button class="${st==='w'?'on':''}" data-a="w" data-id="${j.id}" title="Quero jogar">★</button></div>
-  </div>
-  <div class="cname" title="${esc(j.nome)}">${esc(j.nome)}</div>
-  <div class="meta">${mostrarCat?`<span class="pill cat">${esc(c.nome.split(/[(:&]/)[0].trim())}</span>`:''}<span class="pill h" title="${esc(j.horas)}">⏱ ${esc(horasCurto(j.horas))}</span>${mcPill(j.mc,j.mcAprox)}</div>
-  </article>`;
-}
-document.addEventListener('click',e=>{const b=e.target.closest('.acts button,.btns button'); if(!b) return; e.stopPropagation(); const id=b.dataset.id,a=b.dataset.a; store[id]=store[id]===a?undefined:a; if(!store[id]) delete store[id]; save(); render();},true);
-function render(){
-  const list=JOGOS.filter(pass); const sort=$('#sort').value;
-  const by={nome:(a,b)=>a.nome.localeCompare(b.nome),mc:(a,b)=>(b.mc??-1)-(a.mc??-1),curto:(a,b)=>(a.hn??9e9)-(b.hn??9e9),longo:(a,b)=>((b.hn===Infinity?-1:b.hn??-1)-(a.hn===Infinity?-1:a.hn??-1))};
-  const zer=Object.values(store).filter(v=>v==='z').length;
-  $('#count').textContent=`${list.length} de ${JOGOS.length} jogos · ${zer} zerados`;
-  const all=JOGOS.filter(j=>{const c=catSel;catSel=null;const r=pass(j);catSel=c;return r;});
-  const cnt={}; all.forEach(j=>cnt[j.cat]=(cnt[j.cat]||0)+1);
-  $('#nav').innerHTML=`<a href="#" data-c="" class="${!catSel?'on':''}"><i style="--c:var(--text)"></i>Todos os estilos<span>${all.length}</span></a>`+CATS.filter(c=>cnt[c[0]]).map(c=>`<a href="#" data-c="${c[0]}" class="${catSel===c[0]?'on':''}" style="--c:${CAT[c[0]].cor}"><i></i>${c[1]}<span>${cnt[c[0]]}</span></a>`).join('');
-  if(!list.length){ $('#main').innerHTML='<div class="empty">Nenhum jogo com esses filtros.</div>'; return; }
-  if(sort==='cat'){
-    const groups={}; list.forEach(j=>(groups[j.cat]=groups[j.cat]||[]).push(j));
-    $('#main').innerHTML=Object.keys(groups).sort((a,b)=>CAT[a].ord-CAT[b].ord).map(k=>{
-      const g=groups[k].sort((a,b)=>(a.serie||a.nome).localeCompare(b.serie||b.nome)||a.fr-b.fr);
-      return `<section id="c-${k}" style="--c:${CAT[k].cor}"><div class="shead"><h2>${CAT[k].nome}</h2><small>${g.length} jogos</small></div><p class="sub">${CAT[k].desc}</p><div class="grid">${g.map(j=>card(j,false)).join('')}</div></section>`;}).join('');
-  } else $('#main').innerHTML=`<div class="grid" style="margin-top:24px">${list.sort(by[sort]).map(j=>card(j,true)).join('')}</div>`;
-}
-$('#nav').onclick=e=>{const a=e.target.closest('a'); if(!a) return; e.preventDefault(); catSel=a.dataset.c||null; render(); window.scrollTo(0,0);};
-document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.classList.contains('card')) e.target.click(); });
-render();
-</script>
-<script src="detalhes-ui.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

@@ -84,7 +84,15 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13.5px}
 `;
 document.head.insertAdjacentHTML('beforeend',`<style>${css}</style>`);
 const M=document.getElementById('modal');
-const E=window.EXTRA||{}, FRQ=window.FR||{};
+const DET={}, FRQ=window.FR||{};
+// detalhes do jogo: caprichados vêm do banco do site, os outros vêm da Steam pelo servidor
+async function detalhesDe(j){
+  const k=j.id; if(DET[k]) return DET[k];
+  const url=j.basico?`${(window.CONFIG||{}).api}/jogo/${k}`:`db/detalhes/${k}.json`;
+  if(j.basico&&!(window.CONFIG||{}).api) return {};
+  try{ const r=await fetch(url); DET[k]=r.ok?await r.json():{}; }catch{ DET[k]={}; }
+  return DET[k];
+}
 const byId=Object.fromEntries(JOGOS.map(j=>[String(j.id),j]));
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
 const byNome=Object.fromEntries(JOGOS.map(j=>[norm(j.nome),j]));
@@ -133,9 +141,80 @@ function limpar(h){
   d.querySelectorAll('*').forEach(n=>{[...n.attributes].forEach(a=>{if(/^on/i.test(a.name)||a.name==='style')n.removeAttribute(a.name)}); if(n.tagName==='IMG')n.loading='lazy'; if(n.tagName==='A')n.target='_blank';});
   return d.innerHTML;
 }
-function abrir(id,push=true){
-  const j=byId[String(id)]; if(!j) return; const e=E[j.id]||{}; atual=j.id;
-  const st=store[j.id], c=CAT[j.cat];
+// Trailer da própria Steam (para jogos ainda sem capricho)
+function playerSteam(j,tr,i){
+  const busca=`https://www.youtube.com/results?search_query=${encodeURIComponent((j.steam||j.nome)+' trailer')}`;
+  if(!tr||!tr.length) return `<div class="novid">A Steam não tem trailer desse jogo.<br><a class="mbtn" style="margin-top:12px" href="${busca}" target="_blank">▶ Procurar no YouTube</a></div>`;
+  const v=tr[i];
+  return `<div class="video" id="vplayer"><img class="thumb" src="${esc(v.thumb)}" alt="">
+    <button class="play" data-steam="${i}" title="Assistir"><span>▶</span></button><div class="vt">${esc(v.t)}</div></div>`;
+}
+let hlsCarregando=null;
+async function tocarSteam(v){
+  const box=document.getElementById('vplayer'); if(!box) return;
+  box.innerHTML='<video controls autoplay playsinline style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>';
+  const vid=box.querySelector('video');
+  if(v.mp4){ vid.src=v.mp4; return; }
+  if(vid.canPlayType('application/vnd.apple.mpegurl')){ vid.src=v.hls; return; }
+  hlsCarregando=hlsCarregando||new Promise((ok,falha)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js'; s.onload=ok; s.onerror=falha; document.head.appendChild(s); });
+  try{ await hlsCarregando; const h=new Hls(); h.loadSource(v.hls); h.attachMedia(vid); }
+  catch{ box.innerHTML=`<div class="novid">Não consegui tocar o trailer aqui.<br><a class="mbtn" style="margin-top:12px" href="https://store.steampowered.com/app/${atual}" target="_blank">Ver na Steam</a></div>`; }
+}
+function abrirBasico(j,e){
+  const c=CAT[j.cat], st=store[j.id];
+  if(e.nome) j.nome=e.nome;
+  const ctrl=e.controle==='full'?'Suporte completo':e.controle==='partial'?'Suporte parcial':'Teclado e mouse';
+  return `<div class="mbox">
+  <button class="mclose" title="Fechar (Esc)">✕</button>
+  <div class="mhero" style="background-image:url('${esc((e.shots&&e.shots[0])||e.header||j.header)}')">
+    <img class="mcover" src="${esc(j.cover)}" data-id="${j.id}" onerror="capaFalhou(this)" alt="${esc(j.nome)}">
+    <div>
+      <span class="mcat">${esc(c.nome)}</span>
+      <h2>${esc(j.nome)}</h2>
+      <div class="tags">${mcTag(e.mc,false)}${e.coop?'<span class="tag">Coop</span>':''}${e.multi?'<span class="tag">Multiplayer</span>':''}${e.ptbr?'<span class="tag">PT-BR</span>':''}${e.gratis?'<span class="tag">Grátis</span>':''}${j.jog!=null?`<span class="tag">🎮 ${jogadas(j.jog)}</span>`:''}</div>
+      <p class="lead">${esc(e.desc||'Abrindo a descrição da Steam…')}</p>
+      <div class="mactions">
+        <a class="mbtn prim" href="steam://run/${j.id}">▶ Jogar na Steam</a>
+        <button class="mbtn ${st==='z'?'on':''}" data-a="z" data-id="${j.id}">✓ ${st==='z'?'Zerado':'Marcar zerado'}</button>
+        <button class="mbtn ${st==='w'?'on':''}" data-a="w" data-id="${j.id}">★ Quero jogar</button>
+        <a class="mbtn" href="https://store.steampowered.com/app/${j.id}" target="_blank">Loja</a>
+        <a class="mbtn" href="https://howlongtobeat.com/?q=${encodeURIComponent(j.nome)}" target="_blank">HowLongToBeat</a>
+      </div>
+    </div>
+  </div>
+  <div class="mbody">
+    <div class="note" style="margin-top:22px"><b>Ainda sem capricho:</b> este jogo já está na fila. Quando o Claude caprichar, aparece aqui o que é o jogo explicado, o estilo, o tempo pra zerar e o que cada DLC adiciona. Por enquanto, o tempo pra zerar dá pra ver no HowLongToBeat.</div>
+    <div class="stats">
+      <div class="stat"><b>Desenvolvedora</b><div>${esc((e.dev||[]).join(', ')||'—')}</div></div>
+      <div class="stat"><b>Publicadora</b><div>${esc((e.pub||[]).join(', ')||'—')}</div></div>
+      <div class="stat"><b>Lançamento</b><div>${esc(e.data||'—')}</div></div>
+      <div class="stat"><b>Gêneros (Steam)</b><div>${esc((e.generos||[]).join(', ')||'—')}</div></div>
+      ${e.achiev?`<div class="stat"><b>Conquistas</b><div>${esc(e.achiev)}</div></div>`:''}
+      ${e.controle?`<div class="stat"><b>Controle</b><div>${ctrl}</div></div>`:''}
+      ${e.dlcQtd?`<div class="stat"><b>DLCs na Steam</b><div>${esc(e.dlcQtd)}</div></div>`:''}
+    </div>
+    <h3>Trailer</h3>
+    <div id="vbox">${playerSteam(j,e.trailers,0)}</div>
+    ${e.trailers&&e.trailers.length>1?`<div class="vlist">${e.trailers.map((v,i)=>`<button data-sv="${i}" class="${i?'':'on'}" title="${esc(v.t)}">${esc(v.t)}</button>`).join('')}</div>`:''}
+    ${franquia(j)}
+    ${e.shots&&e.shots.length?`<h3>Imagens</h3><div class="shots">${e.shots.map(s=>`<img loading="lazy" src="${esc(s)}" data-zoom="${esc(s)}" alt="">`).join('')}</div>`:''}
+    ${e.about?`<h3>Sobre o jogo <span style="color:var(--muted);font-weight:400;font-size:13px">(texto oficial da Steam)</span></h3><div class="about">${limpar(e.about)}</div>`:''}
+    ${e.req?`<details class="more"><summary>💻 Requisitos mínimos (PC)</summary><div class="req">${limpar(e.req)}</div></details>`:''}
+  </div></div>`;
+}
+async function abrir(id,push=true){
+  const j=byId[String(id)]; if(!j) return; atual=j.id;
+  const c=CAT[j.cat];
+  M.style.setProperty('--c',c.cor);
+  if(!DET[j.id]){ M.innerHTML=`<div class="mbox"><button class="mclose" title="Fechar (Esc)">✕</button><div class="empty">Carregando ${esc(j.nome)}…</div></div>`; M.hidden=false; document.body.style.overflow='hidden'; }
+  if(push) history.pushState({j:j.id},'','#jogo-'+j.id);
+  const e=await detalhesDe(j);
+  if(atual!==j.id) return;
+  if(j.basico){
+    M.innerHTML=abrirBasico(j,e); M._tr=e.trailers; M._j=j;
+    M.hidden=false; document.body.style.overflow='hidden'; M.scrollTop=0; return;
+  }
+  const st=store[j.id];
   const ctrl=e.controle==='full'?'Suporte completo':e.controle==='partial'?'Suporte parcial':'Teclado e mouse';
   M.style.setProperty('--c',c.cor);
   M.innerHTML=`<div class="mbox">
@@ -178,13 +257,14 @@ function abrir(id,push=true){
   </div></div>`;
   M._yt=e.yt; M._j=j;
   M.hidden=false; document.body.style.overflow='hidden'; M.scrollTop=0;
-  if(push) history.pushState({j:j.id},'','#jogo-'+j.id);
 }
 function fechar(push=true){ atual=null; M.hidden=true; M.innerHTML=''; document.body.style.overflow=''; if(push&&location.hash.startsWith('#jogo-')) history.pushState({},'',location.pathname+location.search); }
 window.reabrirJogo=()=>{ if(atual&&!M.hidden){ const y=M.scrollTop; abrir(atual,false); M.scrollTop=y; } };
 M.addEventListener('click',ev=>{
   if(ev.target===M||ev.target.closest('.mclose')) return fechar();
   const p=ev.target.closest('[data-play]'); if(p) return tocar(p.dataset.play);
+  const ps=ev.target.closest('[data-steam]'); if(ps) return tocarSteam(M._tr[+ps.dataset.steam]);
+  const sv=ev.target.closest('[data-sv]'); if(sv){ document.getElementById('vbox').innerHTML=playerSteam(M._j,M._tr,+sv.dataset.sv); M.querySelectorAll('.vlist button').forEach(b=>b.classList.toggle('on',b===sv)); tocarSteam(M._tr[+sv.dataset.sv]); return; }
   const v=ev.target.closest('[data-v]'); if(v){ document.getElementById('vbox').innerHTML=player(M._j,M._yt,+v.dataset.v); M.querySelectorAll('.vlist button').forEach(b=>b.classList.toggle('on',b===v)); tocar(M._yt[+v.dataset.v].id); return; }
   const o=ev.target.closest('[data-open]'); if(o) return abrir(o.dataset.open);
   const z=ev.target.closest('[data-zoom]'); if(z){ document.body.insertAdjacentHTML('beforeend',`<div id="zoom"><img src="${z.dataset.zoom}"></div>`); document.getElementById('zoom').onclick=function(){this.remove()}; return; }
