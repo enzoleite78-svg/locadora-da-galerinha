@@ -102,6 +102,11 @@ async function carregar(){
     if(AO_VIVO){ j.jog=g.h||0; j.ult=g.u||0; }
     JOGOS.push(j);
   }
+  // Dono: soma os jogos da lista salva que a Steam não entrega (compartilhamento familiar, outra conta)
+  if(DONO && AO_VIVO){
+    const salvos=await getJSON('db/minha-biblioteca.json').catch(()=>[]);
+    for(const id of salvos){ if(vistos.has(+id)||!banco[id]) continue; vistos.add(+id); JOGOS.push({...banco[id],jog:null,ult:0,familia:true}); }
+  }
   if(perfil && CFG.api){
     PERFIL=perfil;
     NOTAS_PERFIL=await getJSON(`${CFG.api}/notas/perfil?steamid=${perfil.id}`).catch(()=>({}));
@@ -155,7 +160,7 @@ function montar(fr,avisos){
    ['Meu progresso','✓ Zerados',j=>store[j.id]==='z','m'],['Meu progresso','★ Quero jogar',j=>store[j.id]==='w','m'],['Meu progresso','Não zerados',j=>store[j.id]!=='z','m2']
   ];
   if(AO_VIVO){
-    F.push(['Meu progresso','Nunca joguei',j=>!j.jog,'m3']);
+    F.push(['Meu progresso','Nunca joguei',j=>j.jog===0,'m3']);
     $('#sort').insertAdjacentHTML('beforeend','<option value="jogados">Mais jogados</option><option value="recentes">Jogados recentemente</option>');
   }
   if(Object.keys(NOTAS_PERFIL).length) $('#sort').insertAdjacentHTML('beforeend',`<option value="nota">Notas de ${esc(PERFIL.nome)}</option>`);
@@ -185,7 +190,7 @@ function card(j,mostrarCat){
   pills.push(mcPill(j.mc,j.mcAprox));
   if(NOTAS_PERFIL[j.id]) pills.push(`<span class="pill nota" title="Nota de ${esc(PERFIL.nome)}">★ ${NOTAS_PERFIL[j.id]}</span>`);
   else if(MEDIAS[j.id]) pills.push(`<span class="pill galera" title="Média da galera (${MEDIAS[j.id][1]} ${MEDIAS[j.id][1]>1?'notas':'nota'})">👥 ${MEDIAS[j.id][0]}</span>`);
-  if(AO_VIVO) pills.push(`<span class="pill play" title="${COMUM?'Soma das horas de todo mundo':'Tempo de jogo na Steam'}">🎮 ${jogadas(j.jog).replace(' jogados','').replace(' jogadas','')}</span>`);
+  if(AO_VIVO&&j.jog!=null) pills.push(`<span class="pill play" title="${COMUM?'Soma das horas de todo mundo':'Tempo de jogo na Steam'}">🎮 ${jogadas(j.jog).replace(' jogados','').replace(' jogadas','')}</span>`);
   return `<article class="card" id="j${j.id}" style="--c:${c.cor}" tabindex="0">
   <div class="poster">
     <img class="${/-wide|header\.jpg/.test(img)?'wide':''}" loading="lazy" src="${esc(img)}" alt="${esc(j.nome)}" data-id="${j.id}" onerror="capaFalhou(this)">

@@ -8,7 +8,7 @@ SITE = "https://enzoleite78-svg.github.io/minha-biblioteca"
 [[d1_databases]]
 binding = "DB"
 database_name = "biblioteca-fila"
-database_id = "COLOCAR_DEPOIS"
+database_id = "ac507205-5584-4515-84fb-4ede958ec120"
 
 # Segredos (nunca ficam neste arquivo):
 #   STEAM_KEY -> chave da API da Steam

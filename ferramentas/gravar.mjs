@@ -53,7 +53,10 @@ const { api, admin } = segredos();
 try {
   const dono = fs.readFileSync(path.join(REPO, 'config.js'), 'utf8').match(/dono:\s*'(\d+)'/)[1];
   const b = await getJSON(`${api}/biblioteca?perfil=${dono}`);
-  gravarJSON(db('minha-biblioteca.json'), b.jogos.map(g => g.id));
+  const apel = lerJSON(db('apelidos.json'), {});
+  const salvos = new Set(lerJSON(db('minha-biblioteca.json'), []).map(Number));
+  b.jogos.forEach(g => salvos.add(+(apel[g.id] || g.id)));
+  gravarJSON(db('minha-biblioteca.json'), [...salvos]);
 } catch (e) { console.log('Aviso: não atualizei a lista salva do dono (' + e.message + ')'); }
 
 const git = (...a) => execFileSync('git', a, { cwd: REPO, stdio: 'inherit' });
