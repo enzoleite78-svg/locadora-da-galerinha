@@ -270,7 +270,7 @@ async function abrir(id,push=true){
     ${j.obs?`<div class="note"><b>Bom saber:</b> ${esc(j.obs)}</div>`:''}
     <div id="notasbox"></div>
     <h3>Trailer</h3>
-    <div id="vbox">${player(j,e.yt,0)}</div>
+    <div id="vbox">${e.yt&&e.yt.length||!(window.CONFIG||{}).api?player(j,e.yt,0):'<div class="novid">Procurando o trailer…</div>'}</div>
     ${e.yt&&e.yt.length>1?`<div class="vlist">${e.yt.map((v,i)=>`<button data-v="${i}" class="${i?'':'on'}" title="${esc(v.t)}">${esc(v.t)}</button>`).join('')}<a href="https://www.youtube.com/results?search_query=${encodeURIComponent((j.steam||j.nome)+' trailer')}" target="_blank">mais no YouTube ↗</a></div>`:''}
     ${franquia(j)}
     ${dlcs(j,e)}
@@ -281,6 +281,12 @@ async function abrir(id,push=true){
   M._yt=e.yt; M._j=j;
   M.hidden=false; document.body.style.overflow='hidden'; M.scrollTop=0;
   montarNotas(j);
+  // sem trailer do YouTube: usa o trailer da própria Steam
+  if(!(e.yt&&e.yt.length)&&(window.CONFIG||{}).api){
+    try{ const r=await fetch(`${CONFIG.api}/jogo/${j.id}`); const d=r.ok?await r.json():{};
+      if(atual!==j.id) return; M._tr=d.trailers; M._j=j; const vb=document.getElementById('vbox'); if(vb) vb.innerHTML=playerSteam(j,d.trailers,0);
+    }catch{ const vb=document.getElementById('vbox'); if(vb) vb.innerHTML=player(j,[],0); }
+  }
 }
 function fechar(push=true){ atual=null; M.hidden=true; M.innerHTML=''; document.body.style.overflow=''; if(push&&location.hash.startsWith('#jogo-')) history.pushState({},'',location.pathname+location.search); }
 window.reabrirJogo=async()=>{ if(atual&&!M.hidden){ const y=M.scrollTop; await abrir(atual,false); M.scrollTop=y; } };
