@@ -169,7 +169,7 @@ function montar(fr,avisos){
   $('#filters').innerHTML=html+'</div>';
 
   render();
-  const s=document.createElement('script'); s.src='detalhes-ui.js'; document.body.appendChild(s);
+  const s=document.createElement('script'); s.src='detalhes-ui.js?v=5'; document.body.appendChild(s);
 }
 
 function pass(j){
