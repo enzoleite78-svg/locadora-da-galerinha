@@ -26,7 +26,13 @@ async function resolverPerfil(txt, env) {
 async function indiceCaprichados(env) {
   const r = await fetch(env.SITE + '/db/indice.json', { cf: { cacheTtl: 300, cacheEverything: true } });
   if (!r.ok) return new Set();
-  return new Set((await r.json()).map(Number));
+  const cap = new Set((await r.json()).map(Number));
+  // edições repetidas (db/apelidos.json) contam como caprichadas se a edição principal estiver no banco
+  try {
+    const a = await fetch(env.SITE + '/db/apelidos.json', { cf: { cacheTtl: 300, cacheEverything: true } });
+    if (a.ok) for (const [de, para] of Object.entries(await a.json())) if (cap.has(+para)) cap.add(+de);
+  } catch (e) { }
+  return cap;
 }
 
 async function sha256(t) {

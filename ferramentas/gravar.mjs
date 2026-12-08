@@ -20,7 +20,7 @@ for (const [id, c] of Object.entries(caps)) {
   const nome = c.nome || p.nome;
   if (!nome) erros.push(`${id}: sem nome (não está em pendentes.json; coloque "nome")`);
   if (!cats.has(c.cat)) erros.push(`${id} ${nome}: estilo "${c.cat}" não existe`);
-  if (!['AAA', 'AA', 'Indie'].includes(c.porte)) erros.push(`${id} ${nome}: porte deve ser AAA, AA ou Indie`);
+  if (!['AAA', 'AA', 'Indie', 'Software'].includes(c.porte)) erros.push(`${id} ${nome}: porte deve ser AAA, AA, Indie ou Software`);
   if (!c.oque || !c.horas) erros.push(`${id} ${nome}: falta "oque" ou "horas"`);
   if (c.dlc && !c.dlc.every(d => Array.isArray(d) && d.length === 3)) erros.push(`${id} ${nome}: cada DLC é [nome, o que adiciona, tempo]`);
   prontos.push([id, c, p, nome]);
@@ -41,7 +41,7 @@ for (const [id, c, p, nome] of prontos) {
     dlc: c.dlc || [], serie: c.serie || '', mc: p.mc ?? c.mc ?? null, mcAprox: p.mc == null && c.mc != null,
     dev: p.dev || [], pub: p.pub || [], data: p.data || '', ord: ordem(p.data), desc: p.desc || '', generos: p.generos || [],
     coop: c.coop ?? cats2.some(t => /co-?op|cooperativ/i.test(t)), multi: c.multi ?? cats2.some(t => /multijogador|multiplayer|pvp|jxj/i.test(t)),
-    ptbr: !!p.ptbr, gratis: !!p.gratis, cover, header: p.header || `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${id}/header.jpg`
+    ptbr: c.ptbr ?? !!p.ptbr, gratis: c.gratis ?? !!p.gratis, cover, header: p.header || `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${id}/header.jpg`
   };
   if (p.extra) gravarJSON(db(`detalhes/${id}.json`), p.extra);
 }
@@ -61,7 +61,7 @@ try {
 
 const git = (...a) => execFileSync('git', a, { cwd: REPO, stdio: 'inherit' });
 git('add', '-A');
-git('commit', '-q', '-m', `Capricho em ${prontos.length} jogos\n\n${prontos.map(x => '- ' + x[3]).join('\n')}\n\nCo-Authored-By: Claude <noreply@anthropic.com>`);
+git('commit', '-q', '-m', `Capricho em ${prontos.length} jogos\n\n${prontos.map(x => '- ' + x[3]).join('\n')}\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`);
 git('push', '-q');
 
 const ids = prontos.map(x => +x[0]);
