@@ -55,3 +55,7 @@ Rodar dentro de `servidor/`:
 `npx wrangler d1 execute biblioteca-fila --remote --file=schema.sql`,
 `npx wrangler secret put STEAM_KEY`, `npx wrangler secret put ADMIN`, `npx wrangler secret put SESSAO` (texto aleatório longo, assina o login) e `npx wrangler deploy`.
 Depois, colocar o endereço em `config.js` (`api`).
+
+## Ao mudar app.js, detalhes-ui.js ou config.js
+
+Aumente o número `?v=` em `index.html` (config.js e app.js) e em `app.js` (detalhes-ui.js). Assim o navegador das pessoas pega a versão nova na hora.
