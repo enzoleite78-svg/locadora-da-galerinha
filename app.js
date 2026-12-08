@@ -3,7 +3,7 @@ const $=s=>document.querySelector(s);
 const CFG=window.CONFIG||{};
 const _qs=new URLSearchParams(location.search);
 const perfilPedido=_qs.get('perfil'), comumPedido=_qs.get('comum');
-let MEDIAS={}, NOTAS_PERFIL={}, PERFIL=null, COMUM=null, EU=null;
+let SUB='Minha biblioteca', MEDIAS={}, NOTAS_PERFIL={}, PERFIL=null, COMUM=null, EU=null;
 // Sessão do "Entrar com a Steam": o servidor devolve um token no endereço (#entrou=...)
 const SESS='biblioteca-sessao'; let sessao=null; const loginFalhou=location.hash==='#login-falhou';
 { const m=location.hash.match(/^#entrou=([\w-]+\.[\w-]+)$/);
@@ -90,9 +90,9 @@ async function carregar(){
   DONO=!perfil || perfil.id===CFG.dono;
   if(!DONO) chaveMarcas='biblioteca-marcas-'+perfil.id;
   lerMarcas();
-  $('#titulo').textContent=DONO?'Minha Biblioteca':`Biblioteca de ${perfil.nome}`;
+  SUB=DONO?'Minha biblioteca':`Biblioteca de ${perfil.nome}`;
   if(perfil?.avatar){ $('#avatar').src=perfil.avatar; $('#avatar').hidden=false; }
-  if(!DONO) document.title=`Biblioteca de ${perfil.nome}`;
+  if(!DONO) document.title=`Biblioteca de ${perfil.nome} · Locadora da Galerinha`;
   $('#minha').hidden=!perfilPedido;
 
   const vistos=new Set();
@@ -134,7 +134,7 @@ async function carregarComum(banco,apelidos,avisos){
   }
   AO_VIVO=true; COMUM=ok.map(d=>d.perfil);
   const nomes=COMUM.map(p=>p.nome); const lista=nomes.slice(0,-1).join(', ')+' e '+nomes.at(-1);
-  $('#titulo').textContent='Jogos em comum'; document.title=`Em comum: ${lista}`;
+  SUB=`Em comum: ${lista}`; document.title=`Em comum · Locadora da Galerinha`;
   $('#minha').hidden=false;
   const coop=JOGOS.filter(j=>j.coop||j.multi).length;
   avisos.unshift({t:`${JOGOS.length} jogos que ${lista} têm. ${coop} deles têm coop ou multiplayer. Use os filtros "Coop" e "Multiplayer" pra achar o que jogar junto. Em "Mais jogados", a soma das horas de todo mundo conta.`});
@@ -164,12 +164,12 @@ function montar(fr,avisos){
     $('#sort').insertAdjacentHTML('beforeend','<option value="jogados">Mais jogados</option><option value="recentes">Jogados recentemente</option>');
   }
   if(Object.keys(NOTAS_PERFIL).length) $('#sort').insertAdjacentHTML('beforeend',`<option value="nota">Notas de ${esc(PERFIL.nome)}</option>`);
-  if(Object.keys(MEDIAS).length) $('#sort').insertAdjacentHTML('beforeend','<option value="galera">Nota da galera</option>');
+  if(Object.keys(MEDIAS).length) $('#sort').insertAdjacentHTML('beforeend','<option value="galera">Nota da galerinha</option>');
   let html='',grupo=''; F.forEach((f,i)=>{ if(f[0]!==grupo){ if(grupo) html+='</div>'; grupo=f[0]; html+=`<div class="fgroup"><span>${grupo}</span>`; } html+=`<button class="chip" data-i="${i}">${f[1]}</button>`; });
   $('#filters').innerHTML=html+'</div>';
 
   render();
-  const s=document.createElement('script'); s.src='detalhes-ui.js?v=5'; document.body.appendChild(s);
+  const s=document.createElement('script'); s.src='detalhes-ui.js?v=6'; document.body.appendChild(s);
 }
 
 function pass(j){
@@ -189,7 +189,7 @@ function card(j,mostrarCat){
   else pills.push(`<span class="pill h" title="${esc(j.horas)}">⏱ ${esc(horasCurto(j.horas))}</span>`);
   pills.push(mcPill(j.mc,j.mcAprox));
   if(NOTAS_PERFIL[j.id]) pills.push(`<span class="pill nota" title="Nota de ${esc(PERFIL.nome)}">★ ${NOTAS_PERFIL[j.id]}</span>`);
-  else if(MEDIAS[j.id]) pills.push(`<span class="pill galera" title="Média da galera (${MEDIAS[j.id][1]} ${MEDIAS[j.id][1]>1?'notas':'nota'})">👥 ${MEDIAS[j.id][0]}</span>`);
+  else if(MEDIAS[j.id]) pills.push(`<span class="pill galera" title="Média da galerinha (${MEDIAS[j.id][1]} ${MEDIAS[j.id][1]>1?'notas':'nota'})">👥 ${MEDIAS[j.id][0]}</span>`);
   if(AO_VIVO&&j.jog!=null) pills.push(`<span class="pill play" title="${COMUM?'Soma das horas de todo mundo':'Tempo de jogo na Steam'}">🎮 ${jogadas(j.jog).replace(' jogados','').replace(' jogadas','')}</span>`);
   return `<article class="card" id="j${j.id}" style="--c:${c.cor}" tabindex="0">
   <div class="poster">
@@ -206,7 +206,7 @@ function render(){
   const by={nome:(a,b)=>a.nome.localeCompare(b.nome),mc:(a,b)=>(b.mc??-1)-(a.mc??-1),curto:(a,b)=>(a.hn??9e9)-(b.hn??9e9),
     longo:(a,b)=>((b.hn===Infinity?-1:b.hn??-1)-(a.hn===Infinity?-1:a.hn??-1)),jogados:(a,b)=>(b.jog||0)-(a.jog||0),nota:(a,b)=>(NOTAS_PERFIL[b.id]||0)-(NOTAS_PERFIL[a.id]||0),galera:(a,b)=>((MEDIAS[b.id]||[0])[0])-((MEDIAS[a.id]||[0])[0]),recentes:(a,b)=>(b.ult||0)-(a.ult||0)};
   const zer=JOGOS.filter(j=>store[j.id]==='z').length;
-  $('#count').textContent=`${list.length} de ${JOGOS.length} jogos · ${zer} zerados`;
+  $('#count').textContent=`${SUB} · ${list.length} de ${JOGOS.length} jogos · ${zer} zerados`;
   const all=JOGOS.filter(j=>{const c=catSel;catSel=null;const r=pass(j);catSel=c;return r;});
   const cnt={}; all.forEach(j=>cnt[j.cat]=(cnt[j.cat]||0)+1);
   $('#nav').innerHTML=`<a href="#" data-c="" class="${!catSel?'on':''}"><i style="--c:var(--text)"></i>Todos os estilos<span>${all.length}</span></a>`+CATS.filter(c=>cnt[c[0]]).map(c=>`<a href="#" data-c="${c[0]}" class="${catSel===c[0]?'on':''}" style="--c:${CAT[c[0]].cor}"><i></i>${esc(c[1])}<span>${cnt[c[0]]}</span></a>`).join('');
@@ -237,7 +237,7 @@ function blocoHorasPor(j){
 }
 async function montarNotas(j){
   const box=document.getElementById('notasbox'); if(!box||!CFG.api) return;
-  box.innerHTML='<h3>Notas da galera</h3><p class="nt-vazio">Carregando notas…</p>';
+  box.innerHTML='<h3>Nota da galerinha</h3><p class="nt-vazio">Carregando notas…</p>';
   let d={media:null,total:0,notas:[]};
   try{ d=await getJSON(`${CFG.api}/notas?appid=${j.id}`); }catch{}
   if(document.getElementById('notasbox')!==box) return;
@@ -249,7 +249,7 @@ async function montarNotas(j){
       <textarea maxlength="280" rows="2" placeholder="Comentário curto (opcional): vale a pena? jogou com quem?">${esc(minha?.texto||'')}</textarea>
       <div class="nt-bts"><button type="button" class="mbtn prim" data-salvar>Salvar nota</button>${minha?'<button type="button" class="mbtn" data-tirar>Tirar minha nota</button>':''}<span class="nt-msg"></span></div></div>`
     :`<a class="mbtn" href="${esc(linkLogin())}">Entrar com a Steam pra dar nota</a>`;
-  box.innerHTML=`<h3>Notas da galera ${d.media!=null?`<span class="nt-media">média ${d.media} · ${d.total} ${d.total>1?'notas':'nota'}</span>`:''}</h3>${form}
+  box.innerHTML=`<h3>Nota da galerinha ${d.media!=null?`<span class="nt-media">média ${d.media} · ${d.total} ${d.total>1?'notas':'nota'}</span>`:''}</h3>${form}
     ${lista?`<ul class="nt-lista">${lista}</ul>`:'<p class="nt-vazio">Ninguém deu nota ainda.</p>'}`;
   let escolhida=minha?.nota||0;
   box.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{ escolhida=+b.dataset.n; box.querySelectorAll('[data-n]').forEach(x=>x.classList.toggle('on',+x.dataset.n===escolhida)); });
