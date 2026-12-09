@@ -32,7 +32,7 @@ for (const [id, c] of Object.entries(cap)) {
     dev: c.dev || (b.dev ? [b.dev] : []), pub: c.pub || (b.pub ? [b.pub] : []), data: dataBR(data), ord: ordem(data),
     desc: (b.overview || '').slice(0, 420), generos: (c.generos || b.generos || []).map(g => GEN[g] || g),
     coop: !!c.coop, multi: !!c.multi, ptbr: !!c.ptbr, gratis: false, plataforma: plat,
-    cover: temCapa ? `capas/${id}.jpg` : '', header: (b.shots || [])[0] || ''
+    cover: (temCapa || fs.existsSync(path.join(REPO, 'capas', id + '.jpg'))) ? `capas/${id}.jpg` : '', header: (b.shots || [])[0] || ''
   };
   const f = db(`detalhes/${id}.json`); const ant = lerJSON(f, {});
   let yt = ant.yt || [];
