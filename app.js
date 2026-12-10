@@ -176,7 +176,7 @@ async function colecaoDe(id){
 async function consolesDe(id){ return (await colecaoDe(id)).jogos; }
 // jogos que não estão no banco principal ficam no catálogo (db/catalogo.json), carregado só quando precisa
 let CATALOGO=null;
-async function carregarCatalogo(){ if(!CATALOGO){ CATALOGO=await getJSON('db/catalogo.json?v=2').catch(()=>({})); window.CATALOGO=CATALOGO; } return CATALOGO; }
+async function carregarCatalogo(){ if(!CATALOGO){ CATALOGO=await getJSON('db/catalogo.json?v=3').catch(()=>({})); window.CATALOGO=CATALOGO; } return CATALOGO; }
 async function somarConsoles(ids,banco,vistos){
   if(ids.some(id=>!banco[id])) await carregarCatalogo();
   for(const cid of ids){ const b=banco[cid]||CATALOGO?.[cid]; if(vistos.has(cid)||!b) continue; vistos.add(cid); JOGOS.push({...b,jog:null,ult:0}); }
