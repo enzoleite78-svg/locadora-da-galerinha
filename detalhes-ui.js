@@ -168,14 +168,14 @@ function tocar(id){
 }
 function franquia(j){
   const f=FRQ[j.serie];
-  const meus=JOGOS.filter(x=>x.serie&&x.serie===j.serie);
+  const vistos=new Set(); const meus=[...JOGOS,...Object.values(window.CATALOGO||{})].filter(x=>{ if(!x.serie||x.serie!==j.serie||vistos.has(String(x.id))) return false; vistos.add(String(x.id)); return true; }).slice(0,60);
   if(!f && meus.length<2) return '';
   const lista=f?f.jogos.map(([t,ano,k,obs])=>({t,ano,obs,g:k?byNome[norm(k)]:null}))
     :meus.sort((a,b)=>a.ord-b.ord).map(g=>({t:g.nome,ano:(g.data.match(/\d{4}/)||[''])[0],obs:'',g}));
   return `<h3>Franquia ${esc(j.serie)} · ordem pra jogar</h3>${f?`<div class="fr-ordem"><b>Por onde começar:</b> ${esc(f.ordem)}</div>`:''}
-  <ol class="fr">${lista.map(x=>{const g=x.g, z=g&&store[g.id]==='z', este=g&&g.id===j.id;
+  <ol class="fr">${lista.map(x=>{const g=x.g, z=g&&store[g.id]==='z', este=g&&g.id===j.id, tem=g&&JOGOS.some(y=>String(y.id)===String(g.id));
     return `<li class="${g?'tem':''} ${este?'atual':''}" ${g&&!este?`data-open="${g.id}"`:''}>${g?`<img src="${capa(g)}" alt="">`:''}<div class="ft">${esc(x.t)}${x.ano?` <span style="color:var(--muted)">· ${x.ano}</span>`:''}${x.obs?`<small>${esc(x.obs)}</small>`:''}</div>
-    <span class="st ${este?'a':z?'z':g?'s':'n'}">${este?'Você está aqui':z?'✓ Zerado':g?'Você tem':'Não tem'}</span></li>`;}).join('')}</ol>`;
+    <span class="st ${este?'a':z?'z':tem?'s':'n'}">${este?'Você está aqui':z?'✓ Zerado':tem?'Você tem':g?'No catálogo':'Não tem'}</span></li>`;}).join('')}</ol>`;
 }
 const TIPOS_DLC=[
   ['som','🎵 Trilha sonora e extras',/soundtrack|trilha|\bost\b|artbook|art book|wallpaper|digital art|songs of|\bmusic|m[uú]sicas?\b|r[aá]dio|making of|livro de arte/i],
@@ -263,6 +263,7 @@ function abrirBasico(j,e){
         <a class="mbtn prim" href="steam://run/${j.id}">▶ Jogar na Steam</a>
         <button class="mbtn ${st==='z'?'on':''}" data-a="z" data-id="${j.id}">✓ ${st==='z'?'Zerado':'Marcar zerado'}</button>
         <button class="mbtn ${st==='w'?'on':''}" data-a="w" data-id="${j.id}">★ Quero jogar</button>
+        ${j.plataforma&&(window.CONFIG||{}).api?`<button class="mbtn ${temNaColecao(j.id)?'on':''}" data-col="${esc(j.id)}">${temNaColecao(j.id)?'✓ Na minha coleção':'+ Adicionar à minha coleção'}</button>`:''}
         <a class="mbtn" href="https://store.steampowered.com/app/${j.id}" target="_blank">Loja</a>
         <a class="mbtn" href="https://howlongtobeat.com/?q=${encodeURIComponent(j.nome)}" target="_blank">HowLongToBeat</a>
       </div>
@@ -290,8 +291,15 @@ function abrirBasico(j,e){
     ${e.req?`<details class="more"><summary>💻 Requisitos mínimos (PC)</summary><div class="req">${limpar(e.req)}</div></details>`:''}
   </div></div>`;
 }
+// jogo da biblioteca ou do catálogo (o catálogo só é baixado quando alguém abre um jogo dele)
+async function acharJogo(id){
+  id=String(id); if(byId[id]) return byId[id];
+  if(!/^[a-z0-9]+-/.test(id)) return null;
+  const cat=await carregarCatalogo(); const b=cat[id]||(window.BANCO||{})[id]; if(!b) return null;
+  byId[id]=prepararJogo({...b}); return byId[id];
+}
 async function abrir(id,push=true){
-  const j=byId[String(id)]; if(!j) return; atual=j.id;
+  const j=await acharJogo(id); if(!j) return; atual=j.id;
   const c=CAT[j.cat];
   M.style.setProperty('--c',c.cor);
   if(!DET[j.id]){ M.innerHTML=`<div class="mbox"><button class="mclose" title="Fechar (Esc)">✕</button><div class="empty">Carregando ${esc(j.nome)}…</div></div>`; M.hidden=false; document.body.style.overflow='hidden'; }
@@ -318,6 +326,7 @@ async function abrir(id,push=true){
         ${j.plataforma?'':`<a class="mbtn prim" href="steam://run/${j.id}">▶ Jogar na Steam</a>`}
         <button class="mbtn ${st==='z'?'on':''}" data-a="z" data-id="${j.id}">✓ ${st==='z'?'Zerado':'Marcar zerado'}</button>
         <button class="mbtn ${st==='w'?'on':''}" data-a="w" data-id="${j.id}">★ Quero jogar</button>
+        ${j.plataforma&&(window.CONFIG||{}).api?`<button class="mbtn ${temNaColecao(j.id)?'on':''}" data-col="${esc(j.id)}">${temNaColecao(j.id)?'✓ Na minha coleção':'+ Adicionar à minha coleção'}</button>`:''}
         ${j.plataforma?'':`<a class="mbtn" href="https://store.steampowered.com/app/${j.id}" target="_blank">Loja</a>`}
         <a class="mbtn" href="https://howlongtobeat.com/?q=${encodeURIComponent(j.steam||j.nome)}" target="_blank">HowLongToBeat</a>
       </div>
@@ -344,7 +353,7 @@ async function abrir(id,push=true){
     ${franquia(j)}
     ${dlcs(j,e)}
     ${e.shots&&e.shots.length?`<h3>Imagens</h3><div class="shots">${e.shots.map(s=>`<img loading="lazy" src="${esc(s)}" data-zoom="${esc(s)}" alt="">`).join('')}</div>`:''}
-    ${e.about?`<h3>Sobre o jogo <span style="color:var(--muted);font-weight:400;font-size:13px">(${j.plataforma?'texto original, em inglês':'texto oficial da Steam'})</span></h3><div class="about">${limpar(e.about)}</div>`:j.desc?`<h3>Sobre o jogo</h3><p class="steamq">“${esc(j.desc)}”</p>`:''}
+    ${e.about?`<h3>Sobre o jogo <span style="color:var(--muted);font-weight:400;font-size:13px">(${j.plataforma?(e.aboutFonte?'da '+esc(e.aboutFonte):'texto original, em inglês'):'texto oficial da Steam'})</span></h3><div class="about">${limpar(e.about)}</div>`:j.desc?`<h3>Sobre o jogo</h3><p class="steamq">“${esc(j.desc)}”</p>`:''}
     ${e.req?`<details class="more"><summary>💻 Requisitos mínimos (PC)</summary><div class="req">${limpar(e.req)}</div></details>`:''}
   </div></div>`;
   M._yt=e.yt; M._j=j;
@@ -426,7 +435,7 @@ M.addEventListener('click',ev=>{
   const z=ev.target.closest('[data-zoom]'); if(z){ document.body.insertAdjacentHTML('beforeend',`<div id="zoom"><img src="${z.dataset.zoom}"></div>`); document.getElementById('zoom').onclick=function(){this.remove()}; return; }
 });
 // botões zerado/quero jogar dentro da janela
-M.addEventListener('click',ev=>{ const b=ev.target.closest('.mbtn[data-a]'); if(!b) return; const id=b.dataset.id,a=b.dataset.a; store[id]=store[id]===a?undefined:a; if(!store[id]) delete store[id]; save(); render(); window.reabrirJogo(); });
+M.addEventListener('click',ev=>{ const b=ev.target.closest('.mbtn[data-a]'); if(!b) return; if(marcar(b.dataset.id,b.dataset.a)){ render(); window.reabrirJogo(); } });
 document.addEventListener('keydown',ev=>{ if(ev.key==='Escape'){ const z=document.getElementById('zoom'); if(z) z.remove(); else if(!M.hidden) fechar(); }});
 document.getElementById('main').addEventListener('click',ev=>{
   if(ev.target.closest('a,button')) return;

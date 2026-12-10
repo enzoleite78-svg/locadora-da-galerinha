@@ -15,6 +15,11 @@ Mostra a biblioteca da Steam de qualquer perfil público (`?perfil=link-ou-nome`
 - **Porteiro** (`servidor/`, um Cloudflare Worker): guarda a chave da Steam, lê bibliotecas, entrega dados básicos
   (`/jogo/<appid>`) e mantém a **fila** dos jogos ainda sem capricho (banco D1). A fila guarda só o jogo e quantas pessoas o têm.
 - **Entrar com a Steam e notas:** login pelo OpenID da Steam (`/login`), notas de 1 a 10 com comentário curto (`/nota`, `/notas`), média da galera (`/notas/medias`). Ficam no D1 nas tabelas `usuarios` e `notas`.
+- **Contas com usuário e senha (grátis):** `POST /conta/criar` e `/conta/entrar` (`{login, senha, nome}`), `/conta/senha`, `/conta/nome`.
+  O id fica `u_<usuario>` e o perfil abre com `?perfil=u_<usuario>` (ou `@usuario`). A senha vira PBKDF2 (100 mil voltas, sal próprio) na tabela `senhas`;
+  limites contra abuso na tabela `tentativas` (5 contas por dia por IP, 8 senhas erradas a cada 15 min).
+  Coleção de consoles de cada conta (Steam ou senha) na tabela `colecao` (`GET /colecao?perfil=`, `POST /colecao {jogo, tem}`),
+  e as marcas zerado/quero jogar na tabela `marcas` (`POST /marca`). `GET /meus` devolve a coleção de quem está logado.
 - **Jogos em comum:** `?comum=perfil1,perfil2,...` (até 5) mostra só os jogos que todos têm.
 - Jogos fora do banco aparecem no estilo "Ainda sem capricho", com trailer, imagens e descrição da própria Steam.
 
@@ -55,8 +60,8 @@ O `puxar-fila` já baixa a descrição e o preço de cada DLC da Steam. No site 
 ## Jogos de console (PS2, PSP, Wii, Wii U...)
 
 Vêm da coleção do Boxshelf (frontend de emuladores). Ficam no mesmo banco, com id tipo `psp-god-of-war-ghost-of-sparta`
-e o campo `plataforma` (`psx ps2 ps3 psp vita n64 gc wii wiiu nds n3ds gba x360`). A lista de cada pessoa fica em
-`db/consoles/<steamid>.json` (`{"jogos":[ids]}`).
+e o campo `plataforma` (`psx ps2 ps3 psp vita nes snes n64 gc wii wiiu nsw nsw2 gb gbc gba nds n3ds x360`). A coleção de cada pessoa fica no
+porteiro (tabela `colecao`); `db/consoles/<steamid>.json` é só reserva pra quando o porteiro não responde.
 
 1. `node ferramentas/importar-boxshelf.mjs "D:\...\Boxshelf\data\library-cache.json"` gera `ferramentas/trabalho/consoles.json`
    (capa, trailer, imagens e texto do LaunchBox de cada jogo).
@@ -64,6 +69,21 @@ e o campo `plataforma` (`psx ps2 ps3 psp vita n64 gc wii wiiu nds n3ds gba x360`
    estão ali entram, então é ali que se pula repetido e lixo). Pode sobrescrever `nome`, `data` (AAAA-MM-DD), `dev`, `pub`.
    Se o RetroAchievements achar o jogo errado, ponha `"ra": <id do jogo no RA>` direto no `db/jogos.json`.
 3. `node ferramentas/gravar-consoles.mjs [steamid]` grava banco, detalhes, capas (600px) e a coleção. Depois é só commitar.
+
+## Catálogo de consoles da Nintendo (907 jogos)
+
+Jogos que qualquer pessoa pode adicionar na coleção, sem aparecer todos de uma vez: ficam em `db/catalogo.json`
+(carregado só quando alguém abre "🎮 Catálogo de consoles"), com detalhes em `db/detalhes/<id>.json` e capas em `capas/`.
+Plataformas novas: `nes snes gb gbc nsw nsw2`, além das que já existiam.
+
+1. `node ferramentas/catalogo-lista.mjs` lê `ferramentas/trabalho/lista_jogos_nintendo.txt` e gera `catalogo-lista.json`.
+2. `catalogo-libretro.mjs` (capas e imagens do libretro-thumbnails), `catalogo-wikidata.mjs` (acha a página de cada jogo),
+   `catalogo-wiki.mjs` (resumo, empresa, data, gêneros) e `catalogo-raw.mjs` (nota do Metacritic e capa da Wikipedia). Todos retomam de onde pararam;
+   a Wikipedia limita pedidos, então eles esperam sozinhos.
+3. O capricho escrito à mão fica em `ferramentas/trabalho/cap-nin/<plataforma>.txt`
+   (`slug|estilo|porte|horas|flags c/m|série|o que é|observação`). `aplicar-melhorias.mjs` troca textos usando `cap-melhor-*.txt`.
+4. `node ferramentas/gravar-catalogo.mjs` grava catálogo, detalhes e capas (pula quem já está no banco com o mesmo nome e console).
+5. `node ferramentas/catalogo-trailers.mjs` busca trailers no YouTube.
 
 ## RetroAchievements
 
@@ -76,7 +96,7 @@ Sem login, o usuário fica só no navegador.
 
 Rodar dentro de `servidor/`:
 `npx wrangler login`, `npx wrangler d1 create biblioteca-fila` (colocar o id no wrangler.toml),
-`npx wrangler d1 execute biblioteca-fila --remote --file=schema.sql` (banco antigo: `ALTER TABLE usuarios ADD COLUMN ra TEXT`),
+`npx wrangler d1 execute biblioteca-fila --remote --file=schema.sql` (banco antigo: `ALTER TABLE usuarios ADD COLUMN ra TEXT`; o schema usa `CREATE TABLE IF NOT EXISTS`, então dá pra rodar de novo quando surgir tabela nova),
 `npx wrangler secret put STEAM_KEY`, `npx wrangler secret put ADMIN`, `npx wrangler secret put SESSAO` (texto aleatório longo, assina o login) e `npx wrangler deploy`.
 Depois, colocar o endereço em `config.js` (`api`).
 

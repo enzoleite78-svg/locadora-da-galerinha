@@ -41,6 +41,12 @@ async function sha256(t) {
 }
 
 async function biblioteca(url, env) {
+  const pedido = (url.searchParams.get('perfil') || '').trim().toLowerCase().replace(/^@/, 'u_');
+  if (/^u_[a-z0-9_.]{3,20}$/.test(pedido)) {
+    const u = await env.DB.prepare('SELECT steamid AS id, nome, avatar, ra FROM usuarios WHERE steamid = ?').bind(pedido).first();
+    if (!u) return erro('nao_achei', 'Não achei esse usuário do site.', 404);
+    return json({ perfil: { ...u, semSteam: true }, jogos: [] }, 200, { 'Cache-Control': 'no-store' });
+  }
   if (!env.STEAM_KEY) return erro('sem_chave', 'O servidor ainda não tem a chave da Steam.', 503);
   const id = await resolverPerfil(url.searchParams.get('perfil'), env);
   if (!id) return erro('nao_achei', 'Não achei esse perfil da Steam. Confira o link ou o nome.', 404);
@@ -108,6 +114,8 @@ function autorizado(req, env) {
 }
 
 // ---------- Entrar com a Steam (OpenID) e sessão assinada ----------
+// Conta da Steam: id de 17 números. Conta do site (usuário e senha): "u_" + nome de usuário.
+const ID_CONTA = /^(\d{17}|u_[a-z0-9_.]{3,20})$/;
 const STEAM_OPENID = 'https://steamcommunity.com/openid/login';
 const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const deB64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -125,7 +133,7 @@ async function usuario(req, env) {
   const ok = await crypto.subtle.verify('HMAC', await chaveHmac(env), deB64u(m[2]), new TextEncoder().encode(m[1]));
   if (!ok) return null;
   const p = JSON.parse(new TextDecoder().decode(deB64u(m[1])));
-  return p.e > Date.now() && /^\d{17}$/.test(p.s) ? p.s : null;
+  return p.e > Date.now() && ID_CONTA.test(p.s) ? p.s : null;
 }
 function voltaSegura(env, de) {
   return de && de.startsWith(env.SITE + '/') && !/[\s"'<>]/.test(de) ? de.split('#')[0] : env.SITE + '/';
@@ -167,14 +175,14 @@ async function loginVolta(url, env) {
 // ---------- Notas ----------
 async function eu(req, env) {
   const id = await usuario(req, env);
-  if (!id) return erro('sem_login', 'Entre com a Steam.', 401);
+  if (!id) return erro('sem_login', 'Entre na sua conta.', 401);
   const u = await env.DB.prepare('SELECT steamid AS id, nome, avatar, ra FROM usuarios WHERE steamid = ?').bind(id).first();
-  return json(u || { id, nome: 'Jogador', avatar: '' });
+  return json({ ...(u || { id, nome: 'Jogador', avatar: '' }), tipo: id.startsWith('u_') ? 'senha' : 'steam' });
 }
 const idJogo = v => { const n = Math.trunc(+v); if (n > 0 && n < 1e9) return n; return /^[a-z0-9]{2,5}-[a-z0-9-]{1,80}$/.test(String(v || '')) ? String(v) : null; };
 async function darNota(req, env) {
   const id = await usuario(req, env);
-  if (!id) return erro('sem_login', 'Entre com a Steam pra dar nota.', 401);
+  if (!id) return erro('sem_login', 'Entre na sua conta pra dar nota.', 401);
   const b = await req.json().catch(() => ({}));
   const appid = idJogo(b.appid), nota = Math.trunc(+b.nota);
   const texto = String(b.texto || '').replace(/\s+/g, ' ').trim().slice(0, 280);
@@ -199,7 +207,7 @@ async function notasDoJogo(url, env) {
 }
 async function notasDoPerfil(url, env) {
   const id = url.searchParams.get('steamid');
-  if (!/^\d{17}$/.test(id || '')) return erro('invalido', 'Perfil inválido.');
+  if (!ID_CONTA.test(id || '')) return erro('invalido', 'Perfil inválido.');
   const { results } = await env.DB.prepare('SELECT appid, nota FROM notas WHERE steamid = ?').bind(id).all();
   return json(Object.fromEntries(results.map(r => [r.appid, r.nota])));
 }
@@ -211,7 +219,7 @@ async function mediasGerais(env) {
 // ---------- RetroAchievements ----------
 // A chave do RA fica só aqui no servidor (segredo RA_KEY). O site manda o nome de usuário e o jogo.
 const RA = 'https://retroachievements.org/API/';
-const RA_CONSOLES = { psx: 'PlayStation', ps2: 'PlayStation 2', ps3: 'PlayStation 3', psp: 'PlayStation Portable', vita: 'PlayStation Vita', n64: 'Nintendo 64', gc: 'GameCube', wii: 'Wii', wiiu: 'Wii U', nds: 'Nintendo DS', n3ds: 'Nintendo 3DS', gba: 'Game Boy Advance', x360: 'Xbox 360' };
+const RA_CONSOLES = { nes: 'NES/Famicom', snes: 'SNES/Super Famicom', gb: 'Game Boy', gbc: 'Game Boy Color', psx: 'PlayStation', ps2: 'PlayStation 2', ps3: 'PlayStation 3', psp: 'PlayStation Portable', vita: 'PlayStation Vita', n64: 'Nintendo 64', gc: 'GameCube', wii: 'Wii', wiiu: 'Wii U', nds: 'Nintendo DS', n3ds: 'Nintendo 3DS', gba: 'Game Boy Advance', x360: 'Xbox 360' };
 const okUsuarioRA = u => /^[A-Za-z0-9_]{2,32}$/.test(u || '');
 async function raGet(env, ep, params) {
   const r = await fetch(RA + ep + '?' + new URLSearchParams({ y: env.RA_KEY, ...params }), { headers: { 'User-Agent': 'LocadoraDaGalerinha/1.0' } });
@@ -278,7 +286,7 @@ async function raJogo(url, env, ctx) {
 }
 async function raConta(req, env) {
   const id = await usuario(req, env);
-  if (!id) return erro('sem_login', 'Entre com a Steam primeiro.', 401);
+  if (!id) return erro('sem_login', 'Entre na sua conta primeiro.', 401);
   const b = await req.json().catch(() => ({}));
   const u = String(b.usuario || '').trim();
   if (!u) { await env.DB.prepare('UPDATE usuarios SET ra = NULL WHERE steamid = ?').bind(id).run(); return json({ ok: true, ra: null }); }
@@ -289,6 +297,129 @@ async function raConta(req, env) {
   if (!nome) return erro('nao_achei', 'Não achei esse usuário no RetroAchievements.', 404);
   await env.DB.prepare('UPDATE usuarios SET ra = ? WHERE steamid = ?').bind(nome, id).run();
   return json({ ok: true, ra: nome, pontos: p.TotalPoints ?? null, foto: p.UserPic ? 'https://media.retroachievements.org' + p.UserPic : '' });
+}
+
+// ---------- Conta do site (usuário e senha) ----------
+// A senha nunca é guardada: só um "hash" PBKDF2 com sal aleatório.
+const okLogin = l => /^[a-z0-9_.]{3,20}$/.test(l);
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+async function hashSenha(senha, salHex) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveBits']);
+  const sal = Uint8Array.from(salHex.match(/../g), h => parseInt(h, 16));
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: 100000 }, k, 256));
+}
+function iguais(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+// Limite de tentativas (senha errada, contas criadas pelo mesmo endereço)
+async function limite(env, chave, max, minutos) {
+  const r = await env.DB.prepare('SELECT n, desde FROM tentativas WHERE chave = ?').bind(chave).first();
+  if (!r || Date.now() - Date.parse(r.desde) > minutos * 60000) return false;
+  return r.n >= max;
+}
+async function contar(env, chave, minutos) {
+  const agora = new Date().toISOString();
+  const r = await env.DB.prepare('SELECT n, desde FROM tentativas WHERE chave = ?').bind(chave).first();
+  if (!r || Date.now() - Date.parse(r.desde) > minutos * 60000) await env.DB.prepare('INSERT OR REPLACE INTO tentativas (chave, n, desde) VALUES (?, 1, ?)').bind(chave, agora).run();
+  else await env.DB.prepare('UPDATE tentativas SET n = n + 1 WHERE chave = ?').bind(chave).run();
+}
+async function criarConta(req, env) {
+  const b = await req.json().catch(() => ({}));
+  const login = String(b.login || '').trim().toLowerCase(), senha = String(b.senha || '');
+  const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 30) || login;
+  if (!okLogin(login)) return erro('invalido', 'O usuário precisa ter de 3 a 20 letras, números, ponto ou _ (sem espaço).');
+  if (senha.length < 6 || senha.length > 128) return erro('invalido', 'A senha precisa ter pelo menos 6 caracteres.');
+  const ip = await sha256('ip:' + (req.headers.get('CF-Connecting-IP') || ''));
+  if (await limite(env, 'criar:' + ip, 5, 24 * 60)) return erro('calma', 'Muitas contas criadas daqui hoje. Tenta amanhã.', 429);
+  const id = 'u_' + login;
+  if (await env.DB.prepare('SELECT 1 FROM senhas WHERE id = ?').bind(id).first()) return erro('existe', 'Esse usuário já existe. Escolha outro.', 409);
+  const sal = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const agora = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO senhas (id, hash, sal, criado) VALUES (?, ?, ?, ?)').bind(id, await hashSenha(senha, sal), sal, agora),
+    env.DB.prepare('INSERT INTO usuarios (steamid, nome, avatar, atualizado) VALUES (?, ?, ?, ?) ON CONFLICT(steamid) DO UPDATE SET nome = excluded.nome').bind(id, nome, '', agora)
+  ]);
+  await contar(env, 'criar:' + ip, 24 * 60);
+  return json({ ok: true, sessao: await criarSessao(id, env) });
+}
+async function entrarConta(req, env) {
+  const b = await req.json().catch(() => ({}));
+  const login = String(b.login || '').trim().toLowerCase(), senha = String(b.senha || '');
+  const id = 'u_' + login;
+  if (!okLogin(login) || !senha) return erro('errado', 'Usuário ou senha errados.', 401);
+  if (await limite(env, 'entrar:' + id, 8, 15)) return erro('calma', 'Muitas tentativas erradas. Espere 15 minutos.', 429);
+  const r = await env.DB.prepare('SELECT hash, sal FROM senhas WHERE id = ?').bind(id).first();
+  if (!r || !iguais(await hashSenha(senha, r.sal), r.hash)) { await contar(env, 'entrar:' + id, 15); return erro('errado', 'Usuário ou senha errados.', 401); }
+  await env.DB.prepare('DELETE FROM tentativas WHERE chave = ?').bind('entrar:' + id).run();
+  return json({ ok: true, sessao: await criarSessao(id, env) });
+}
+async function trocarSenha(req, env) {
+  const id = await usuario(req, env);
+  if (!id || !id.startsWith('u_')) return erro('sem_login', 'Entre com usuário e senha primeiro.', 401);
+  const b = await req.json().catch(() => ({}));
+  const nova = String(b.nova || '');
+  if (nova.length < 6 || nova.length > 128) return erro('invalido', 'A senha nova precisa ter pelo menos 6 caracteres.');
+  const r = await env.DB.prepare('SELECT hash, sal FROM senhas WHERE id = ?').bind(id).first();
+  if (!r || !iguais(await hashSenha(String(b.atual || ''), r.sal), r.hash)) return erro('errado', 'A senha atual está errada.', 401);
+  const sal = hex(crypto.getRandomValues(new Uint8Array(16)));
+  await env.DB.prepare('UPDATE senhas SET hash = ?, sal = ? WHERE id = ?').bind(await hashSenha(nova, sal), sal, id).run();
+  return json({ ok: true });
+}
+async function mudarNome(req, env) {
+  const id = await usuario(req, env);
+  if (!id || !id.startsWith('u_')) return erro('sem_login', 'Só contas com usuário e senha mudam o nome aqui.', 401);
+  const b = await req.json().catch(() => ({}));
+  const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  if (!nome) return erro('invalido', 'Escreva um nome.');
+  await env.DB.prepare('UPDATE usuarios SET nome = ? WHERE steamid = ?').bind(nome, id).run();
+  return json({ ok: true, nome });
+}
+
+// ---------- Coleção (jogos de console) e marcas (zerado / quero jogar) de cada conta ----------
+async function meus(req, env) {
+  const id = await usuario(req, env);
+  if (!id) return erro('sem_login', 'Entre na sua conta.', 401);
+  return json(await colecaoDe(env, id), 200, { 'Cache-Control': 'no-store' });
+}
+async function colecaoDe(env, id) {
+  const [c, m] = await env.DB.batch([
+    env.DB.prepare('SELECT jogo FROM colecao WHERE conta = ? ORDER BY quando').bind(id),
+    env.DB.prepare('SELECT jogo, marca FROM marcas WHERE conta = ?').bind(id)
+  ]);
+  return { jogos: c.results.map(r => r.jogo), marcas: Object.fromEntries(m.results.map(r => [r.jogo, r.marca])) };
+}
+async function colecaoPublica(url, env) {
+  const id = url.searchParams.get('perfil');
+  if (!ID_CONTA.test(id || '')) return erro('invalido', 'Perfil inválido.');
+  return json(await colecaoDe(env, id), 200, { 'Cache-Control': 'public, max-age=30' });
+}
+async function mexerColecao(req, env) {
+  const id = await usuario(req, env);
+  if (!id) return erro('sem_login', 'Entre na sua conta pra montar sua coleção.', 401);
+  const b = await req.json().catch(() => ({}));
+  const jogos = (Array.isArray(b.jogos) ? b.jogos : [b.jogo]).map(idJogo).filter(x => typeof x === 'string').slice(0, 200);
+  if (!jogos.length) return erro('invalido', 'Jogo inválido.');
+  if (b.tem) {
+    const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM colecao WHERE conta = ?').bind(id).first()).n;
+    if (n + jogos.length > 3000) return erro('cheio', 'A coleção chegou no limite de 3000 jogos.');
+    const agora = new Date().toISOString();
+    await env.DB.batch(jogos.map(j => env.DB.prepare('INSERT OR IGNORE INTO colecao (conta, jogo, quando) VALUES (?, ?, ?)').bind(id, j, agora)));
+  } else await env.DB.batch(jogos.map(j => env.DB.prepare('DELETE FROM colecao WHERE conta = ? AND jogo = ?').bind(id, j)));
+  return json({ ok: true });
+}
+async function marcar(req, env) {
+  const id = await usuario(req, env);
+  if (!id) return erro('sem_login', 'Entre na sua conta pra marcar seus jogos.', 401);
+  const b = await req.json().catch(() => ({}));
+  const lista = b.marcas && typeof b.marcas === 'object' ? Object.entries(b.marcas).slice(0, 5000) : [[b.jogo, b.marca]];
+  const st = [];
+  for (const [j0, m] of lista) {
+    const j = idJogo(j0); if (j === null) continue;
+    st.push(m === 'z' || m === 'w'
+      ? env.DB.prepare('INSERT OR REPLACE INTO marcas (conta, jogo, marca) VALUES (?, ?, ?)').bind(id, String(j), m)
+      : env.DB.prepare('DELETE FROM marcas WHERE conta = ? AND jogo = ?').bind(id, String(j)));
+  }
+  if (!st.length) return erro('invalido', 'Jogo inválido.');
+  for (let i = 0; i < st.length; i += 100) await env.DB.batch(st.slice(i, i + 100));
+  return json({ ok: true });
 }
 
 export default {
@@ -302,6 +433,14 @@ export default {
       if (url.pathname === '/login') return login(url, env);
       if (url.pathname === '/login/volta') return await loginVolta(url, env);
       if (url.pathname === '/eu') return await eu(req, env);
+      if (req.method === 'POST' && url.pathname === '/conta/criar') return await criarConta(req, env);
+      if (req.method === 'POST' && url.pathname === '/conta/entrar') return await entrarConta(req, env);
+      if (req.method === 'POST' && url.pathname === '/conta/senha') return await trocarSenha(req, env);
+      if (req.method === 'POST' && url.pathname === '/conta/nome') return await mudarNome(req, env);
+      if (url.pathname === '/meus') return await meus(req, env);
+      if (url.pathname === '/colecao' && req.method === 'POST') return await mexerColecao(req, env);
+      if (url.pathname === '/colecao') return await colecaoPublica(url, env);
+      if (url.pathname === '/marca' && req.method === 'POST') return await marcar(req, env);
       if (url.pathname === '/nota' && req.method === 'POST') return await darNota(req, env);
       if (url.pathname === '/notas') return await notasDoJogo(url, env);
       if (url.pathname === '/notas/perfil') return await notasDoPerfil(url, env);
